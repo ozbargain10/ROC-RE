@@ -1140,6 +1140,114 @@ gem0 -> gx0 transform either - the reference block the host passes at
 packet+0x4c (and/or the mode-block amounts read at param_3+0x30/0x34) must
 differ from what the harness has.  gem0 -> gx0 stays unexplained / provisional.
 
+## The packet and the reference: host call site walked back - 2026-12-29 02:00-02:20 AEDT
+
+### The host does not build the packet
+
+`FUN_10019d90` is never called directly (Ghidra xrefs: none to its entry); the two call sites that
+matter were found by scanning the DRAGNKL1 host image with a Ghidra script (FindRefs.java):
+`0x1001a725` inside the small function at `0x1001a710`, and `0x100c11c5` inside the one at
+`0x100c11b0`.  Both do `PUSH 0x64` as the third argument.  So the `param_3` of `FUN_10019d90`
+(and hence the second argument of `DRAGProcess`) is the constant **100**, not a pointer.
+`DRAGProcess` -> `FUN_100028e0` stores it at `[instance+0x1e4]` (`param_1[0x79]`) and compares it
+against `(*param_1 vtable +0x5c)(1)` - a time/step budget, not a packet.
+
+The packet the DLL switches on in DRAGCore is built inside DRAGNKL1:
+`GetDRAGProcessInstructions(mode, 0x10071198)` (`@0x100114c0`), called at `0x100036dc` in the
+stage runner (function `0x100036c0`, vtable `0x10059160` slot +0x08) and at `0x100041xx` in the
+bulk engine `0x10003fd0` (slot +0x0c).  Table base `0x10071198` = one count byte, records start
+`0x1007119c`, stride **0xd4** (212 bytes).  Record layout (as read in the runner and DRAGCore):
+
+| off | meaning |
+|---|---|
+| +0x00 | opcode (byte) |
+| +0x04 | flags dword |
+| +0x08,+0x0c,+0x10 | per-stage booleans (from the builder: `param_2[8]`, `[0xc]`, `[0x10]`, `[0x14]`) |
+| +0x14 | byte, nch+1 |
+| +0x18+4k | byte size of channel buffer k (builder writes `param_2[0x1c+4k]` = record +0x18+4k) |
+| +0x40+4k | channel buffer pointer, allocated by the runner |
+| +0x68+4k | per-channel flags |
+| +0x90 | name text |
+
+The runner walks the records and, before each one, calls the alloc callback
+`(*(code*)param_1[0x1f])(&slot, size)` for every channel slot and zeroes the buffer
+(`memset` loop).  So **+0x40..+0x4c are not host data**: they are fresh per-stage work buffers.
+For the 3-channel RGB case the record carries k=0..2 at +0x40/+0x44/+0x48 and one extra slot at
+**+0x4c** (sized W*H*nch*4 by the builder's LAB_10011dbf path).
+
+The "+0x30/+0x34 mode amounts" from the previous note are a mis-read: in record coordinates those
+are slot k=5 and k=6 of the same per-channel size array, zero for 3-channel work.  DRAGCore reads
+no mode amounts from the record at all (only +0x24 in case 0x08 = slot k=3 size).
+
+### The reference block
+
+DRAGCore case 0x0b (`case 0x0b`, first block `param_4 != 0`):
+
+```
+copy *(param_3+0x40..+0x4c) for nch channels  ->  (&DAT_103318fc)[0..nch-1]
+DAT_1007cee8 = *(param_3 + 0x40 + 4*nch)          <- the extra slot (+0x4c for nch=3)
+FUN_10016e20(DAT_1032dcac, DAT_1007cee8, &DAT_1032b360, &DAT_1032ae20)
+FUN_10016230(DAT_1007cee8, &DAT_1032b360, &DAT_1032ae20, 0)
+```
+
+`FUN_10016e20(frame, dst, ctx, modeblk)` is a ROC unmix that writes **into** dst (the extra
+slot): it reads the 6 k from `ctx+0x64..0x78` scaled by the gain `*(float*)(modeblk+0x24)`, the
+source frame is `param_1`: a header of `(ctx[0x18]*3+3)*8` bytes (8760 with ctx[0x18]=364), then
+three planes of `ctx[0x1a]*ctx[0x18]` floats (568*364 = 206752) with row stride `ctx[0x18]`;
+dst is 3 planes of `ctx[0x14]*ctx[0x16]` = 352*556 = 195712 floats (row stride 352).
+
+`DAT_1032dcac` is set by `SetNormalizeStatistics` = `block + 0x39c floats` - the image inside the
+"normalize statistics" block.  That block is not host data either: `GetNormalizeStatistics`
+(`@0x1000d360`) writes it (header + the downscaled image copy) at the end of a stage, the host
+carries it, and the bulk engine `0x10003fd0` allocates `param_6[2]*param_6[1]*2` bytes, fills it
+through the host callback `(*(code*)param_1[0x1d])(param_6+4, block, *param_6)`, then
+`ClearNormalizeStatistics` + `SetNormalizeStatistics(block, mode, 0)`.
+
+So: **reference = ROC-unmixed "normalized, downsized" image**, built by the DLL itself from the
+statistics image - not the raw op-0x06 buffer the probe108 build2 fed, and not a host-side image.
+
+### Harness: probe109 (build4) - the correct chain
+
+`GEM-RE/harness/probe109.c` = probe108 + `build4`: builds the frame from the gem0 source
+(352x556 active in 364x568 planes, values = ctx+0x2940 VST LUT), calls
+`FUN_10016e20(frame, ref, ctx, mb)` then `FUN_10016230(ref, ctx, mb, 0)`, then the 36 tiles
+through `FUN_10016830` + `FUN_100156a0` exactly as before.  `SetROCAdjustment(v)` is called
+*before* the build now (the DLL sets the gain before the stage runs; previously it was after, so
+the reference never saw v).  Logs `gem-re/wine32/drive_c/drag/p109_v0.log`, `p109_v5.log`.
+
+Reference after unmix (mean of 195712 per channel): v=0 1.55704/1.74888/1.65232, v=5
+1.5355/1.62677/1.60911.  Ramp: min 0.66437906, max 4.30557537 (v=0) - the max comes from ch1
+(4.30558), min from ch2 (0.664379).
+
+Level LUTs (out of 65535), v=0 vs v=5:
+
+| LUT | 0 | 100 | 32768 | 65534 |
+|---|---:|---:|---:|---:|
+| R v=0 | 0 | 0 | 61044.6 | 65535 |
+| G v=0 | 0 | 0 | 48212.4 | 64894.8 |
+| B v=0 | 5020.61 | 5436.33 | 54031.1 | 65535 |
+| R v=5 | 0 | 0 | 59202.8 | 65535 |
+| G v=5 | 0 | 0 | 46842.3 | 64796.4 |
+| B v=5 | 3540.41 | 3966.5 | 51352.3 | 65535 |
+
+Tile means (16-bit out units, /256 = 8-bit codes):
+
+| chain | R | G | B | R/G | G/B |
+|---|---:|---:|---:|---:|---:|
+| gem0 input (/16) | 64.8 | 68.6 | 71.1 | 0.945 | 0.965 |
+| probe109 v=0 | 137.1 | 124.4 | 127.7 | 1.102 | 0.974 |
+| probe109 v=5 | 128.4 | 115.2 | 119.7 | 1.115 | 0.962 |
+| Oracle gx0 | 108.0 | 67.2 | 71.7 | 1.606 | 0.937 |
+
+With the statically correct reference the ROC knob moves R/G only 1.102 -> 1.115 and G/B
+0.974 -> 0.962: **not** the gem0 -> gx0 picture (+67% R, G and B near flat).  The level stage
+built the way case 0x0b actually builds it is still not the explanation.  gem0 -> gx0 stays
+PROVISIONAL.
+
+New scripts: `gem-re/tools/scripts/FindRefs.java`, `Near.java`, `DecompAt.java` (Ghidra headless,
+create the missing functions + decompile: 0x100036c0 -> /tmp/drag_loop.c, 0x10003fd0 ->
+/tmp/drag_phase2.c).  A fresh DRAGNKL1 project was imported into /tmp/nkproj for this walk.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
