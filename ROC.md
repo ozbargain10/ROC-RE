@@ -77,6 +77,88 @@ already in the Wine prefix / the VM image.
 3. Only if the DLL also does ROC, port to nkfilm/roc.py with the same test
    discipline as gem.py (unit test against the DLL live output).
 
+## Locate-first - 2026-12-28 20:20 AEDT (no capture, no port)
+
+All from the existing decompilations (`gem-re/tools/decomp_dragnkl1.c`,
+`decomp_nikonscan4.c`) and the DLL on disk
+(`gem-re/wine32/.../NIKONS~1.0/DRAGNKL1.dll`, image base 0x10000000).
+
+### Correction: 0x10068ee8 is a LABEL string, not an opcode block
+
+- `0x10068ee8` holds the ASCII `Apply ROC then Build and Apply Localcolor and
+  Hist leveling LUTs` (64 chars + NUL, padded to 68 bytes = 17 dwords).  The
+  stage setup copies exactly those 17 dwords into the instruction record at
+  `param_2 + 0x94`; the same loop copies `Apply grain reduction only...`,
+  `Acquire RED channel`, etc. - every `s_..._10068xxx` in the table is a
+  human-readable stage label.  So there is no "11-instruction opcode block",
+  and `param_2[4] = 0xb` is not a count either.
+
+### What the stage record actually is
+
+- `GetDRAGProcessInstructions @ 0x100114c0` builds one record per stage
+  (`switch(param_1)`, cases 0..7).  Record fields: byte 0 = **opcode of the
+  first block**, byte 4 = **mode id**, dwords at +8/+0xc/+0x10/+0x14 = flags,
+  the label at +0x94, then per-channel descriptors at +0x1c/+0x44/+0x6c
+  (`byte at +0x18` = channel count + 1).
+- Stage 4 (the ROC one) = opcode 1, mode **0xb**, label `Apply ROC then ...`;
+  stage 3 (GEM only) = opcode 1, mode 10; stage 5 = opcode 1, mode 0xc
+  (`Apply grain reduction, ROC, Local color`) unless mode is 0x12, in which
+  case it becomes the Acquire RED/GREEN/BLUE + NRA process channel sequence.
+- `InitDRAGCore @ 1000ce40` receives that mode id and stores it at
+  `DAT_1032ae20`; its `if` ladder lists every mode the DLL supports: 0, 1, 6,
+  7, 8, 0xc, 0xd, 0xe, 4, 5, 0xb, 2, 3, 10, 9, 0x11, 0x12, each picking two
+  table pointers (`_DAT_1032ae24`, `_DAT_1032ae50`).  So **0xb is a pipeline
+  mode**, not a list of opcodes.
+
+### The unnamed opcodes 0x10..0x21 in DRAGCore @ 0x1000e4f0
+
+The `switch (*param_3)` has cases 0x00..0x22.  0x10..0x21 come in **triplets**
+(one handler per colour channel), and are the row processors of the
+histogram / levelling / local-colour and NRA legs:
+
+| opcodes | what the handler does |
+|---|---|
+| 0x10, 0x12, 0x14 | LUT build from the per-channel histogram, then `FUN_10014810` (apply) |
+| 0x11, 0x13, 0x15 | same with the LUT applied in-place through `PTR_FUN_100699f8`/`_6984` (vector calls) and `FUN_10014870` |
+| 0x16, 0x18, 0x1a / 0x17, 0x19, 0x1b | same pair for the second channel state (`DAT_1007e718` block) |
+| 0x1c, 0x1e, 0x20 | `FUN_10016e20` + `FUN_10016230` init, `FUN_10016a30` per-row, apply |
+| 0x1d, 0x1f, 0x21 | per-row apply + `FUN_100158e0`; for modes 6..8, 0xc..0xe also `FUN_10015fe0` |
+| 0x22 | `FUN_100185f0` + normalise/blend (`FUN_10013f90`, `FUN_10013ff0`) - the un-normalise step |
+
+The "Determine Fade Correction Color Leakage values" label is block 4 of the
+measure stage (opcode 4, `DRAGCore` case 4) - that is the float block whose
+final call is `FUN_100184c0`, i.e. the VST LUT builder the GEM port already
+reproduces.  So a "fade" label does NOT imply an ASF ROC implementation at
+that point.
+
+### Host vs DLL
+
+- `decomp_nikonscan4.c` (NikonScan4.ds, 208 k lines): **zero** hits for
+  `SetROCAdjustment` (0x1000daf0) and **zero** for `0x1032ae44`; no `ROC`
+  string anywhere (no `Digital`, no `GEM` either); it never calls
+  `DRAGSetFloatParameter`, `DRAGUseDefaultParameters` or
+  `DRAGSetAvailableInputRow`.  Its only DLL calls are `DRAGLoad`, `DRAGNew`,
+  `DRAGInit`, `DRAGSetStatisticsImageInfo`, `DRAGBegin`, `DRAGProcess`,
+  `DRAGComplete`, `DRAGEnd`, `DRAGAbort`, `DRAGDelete`, `DRAGUnload`.
+- It hands `DRAGInit` a 0x11c-byte settings block (`aiStack_128`: size word
+  0x11c, `[2]=1`, `[3]=0x10`, two callbacks `FUN_10018390`/`FUN_10018990`,
+  coordinates) plus a small 12-word block; the DLL's `FUN_10001bd0` (virtual
+  init) consumes it.  No ROC level field is visible in that call site.
+- `_DAT_1032ae44` is written in two places only (`= 0` in `ClearNormalizeStatistics @ 0x1000d760`
+  and `= param_1` in `SetROCAdjustment`) and **read nowhere**.
+- The UI application (`Nikon Scan 4.exe`) is not in the partial 4.0.3
+  extraction (`roc-re/win403/extracted` has 27 files: data1/2.cab only) and
+  was not decompiled; the TWAIN source is the only Windows host we have.
+
+**Conclusion:** the image maths - including whatever stage 4 / mode 0xb does -
+is in `DRAGNKL1.dll` (and the Mac PPC `DRAGNKL1` has the same strings, so it
+is the same source).  The host is a caller only.  What remains unknown is
+*which* function does the ROC estimation inside mode 0xb: it is not called out
+by name, sits behind the `DAT_1032ae20 == 0xb` table pair (`DAT_1006924c`,
+`DAT_10069270`) and the `_DAT_1032ae24/_DAT_1032ae50` dispatch.  Next code
+step is to follow those two tables (and the mode-0xb branch of
+`FUN_10012c10`/`FUN_100121a0`), not to guess from the label.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
