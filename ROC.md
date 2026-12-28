@@ -295,6 +295,90 @@ VM stopped after `quit`; FireWire back on M90q (`firewire_ohci`, /dev/sg0 presen
 qcow2 unchanged except Desktop\gx0.tif, t.txt, t2.txt, captest\roc0.tif (copy of
 gem0.tif), C:\Users\dylan\roc.txt etc and the odd stray Nkn*.tmp.
 
+## Capture run 3 - 2026-12-28 22:05-22:54 AEDT (four files written, but all four are the SAME image)
+
+Lever A path found: with a document OPEN in Nikon Scan (File > recent "1 ...\gx0"),
+the File menu gains "Save As... / Save a Copy...", and Save As to a NEW name
+(roc0.tif, roc3.tif, roc5.tif, iceonly.tif) writes that new name directly - the
+earlier failure was only that no document was open (thumbnail view has no Save As).
+
+### What was produced (C:\Users\dylan\Desktop in the guest; copied to roc-re/captures/)
+
+| file | guest time | bytes | sha256 |
+|---|---|---|---|
+| roc0.tif    | 11:33 | 70,754,794 | 694c59b7... |
+| roc3.tif    | 11:39 | 70,754,794 | 802fb2b9... |
+| roc5.tif    | 11:44 | 70,754,794 | 4308e169... |
+| iceonly.tif | 11:50 | 70,754,794 | ed1ba88e... |
+
+All four are 5959x3946 RGB, uncompressed, one full-frame Scan each (the Scan button
+on the scanner window, ~2-3 min per pass, "Scan finished").
+
+### They are useless: pixel-identical to each other AND to the 25 Dec gx0
+
+ImageChops difference vs roc0: roc3, roc5, iceonly -> bbox None (no differing pixel).
+And roc0 == gem-re/roc_run2_gx0_full.tif (the 10:21 file) == gem_pairs/gx0.tif
+(25 Dec, ROC 5 / GEM 0).  So every pass came out as ROC 5, GEM 0, whatever the
+palette was set to.
+
+### How the palette was driven (and what did / did not work)
+
+The Digital ICE4 Advanced pane is a real Win32 dialog inside "Tool Palette 1"
+(hwnd found by EnumWindows; controls via EnumChildWindows: Button "Enable Digital
+ICE" / "Enable Post Processing", msctls_trackbar32 id 1070 = Digital ROC (0..10),
+id 1071 = Digital GEM (0..4), Edit ids 1072/1073).  Helper scripts in gem-re/up/:
+setice.ps1 (report / ice / iceoff / pp / ppoff / roc N / gem N), pal.ps1, menu.ps1,
+child.ps1, allw.ps1.  They are driven from the guest with:
+  powershell -ExecutionPolicy Bypass -File C:\Users\dylan\setice.ps1 roc 3
+Down-load/up-load of scripts and result text goes over the HTTP receiver at
+10.0.2.2:8123 (gem-re/up/srv.py, still running).
+
+- GEM trackbar: TBM_SETPOS (0x405) + WM_HSCROLL to the slider's parent DID reach
+  the app - the GEM value applied (0), proven by the scans coming out as GEM 0.
+- ROC trackbar: same call changed the trackbar position (report showed pos 0 / 3 /
+  5) but the scans never changed -> the ROC value did NOT reach the scan.
+- "Enable Digital ICE" / "Enable Post Processing": BM_SETCHECK + WM_COMMAND
+  BN_CLICKED changed the visual check box, but ICE on vs ICE off gave the SAME
+  image (iceonly == roc0) -> the ICE checkbox did NOT reach the scan either.
+- Screenshot-verified each time (palette showed ROC 3, GEM 0, ICE ticked as asked).
+
+Working hypothesis: these palette controls have to be operated the way a user does
+- mouse click on the checkbox / the Left-Right buttons (id 32064/32065) or the
+  trackbar with real mouse events - because the app reads its own cached settings,
+  not the control state.  (On 25 Dec the ladder gx0..gx4 was made by keyboard/
+  arrow in the palette and did change the image, and gem0 (ROC 0 GEM 0) differs
+  from gx0 (ROC 5 GEM 0) - so ROC does have an effect when set properly.)
+
+### Other things learned
+
+- "Scan" from the plain Thumbnails view (no document open) does an INDEX scan
+  (three thumbnails), not a full frame; you must open a document first
+  (File > recent "1 C:\Users\dylan\Desktop\gx0") - then the menu bar gains
+  Image/Window and Scan gives the full 5959x3946 frame that is displayed.
+- The digital GEM value box "Digital GEM" and channel boxes (RED/GREEN/BLUE) are
+  per-channel edits; not used this run.
+- The Run box loses the typed command's effect when a modal dialog is up; the cmd
+  console (super-r -> cmd) is the reliable way to run PowerShell in the guest.
+- Don't click超 the bottom tab strip (缩略图|扫描|信息) blindly - a click that lands
+  on the taskbar opens IE/Windows Media Player; `sendkey alt-spc` then `n`
+  minimises the console windows.
+
+### State left
+
+VM stopped (monitor quit); FireWire back on M90q (firewire_ohci).
+Desktop now has roc0/roc3/roc5/iceonly.tif (all identical pixels), gx0.tif from
+10:21, t.txt, t2.txt, the ~55 Nkn*.tmp, plus d*.txt/da..dc.txt, setice.*, pal.*,
+menu3.*, child.*, allw.*, ps*.txt from this run.  Host copies of the four in
+roc-re/captures/ (and in gem-re/up/ the scripting files).  Scratch pngs in /tmp.
+
+### Next
+
+1. Set the Digital ICE4 Advanced values with real mouse clicks (VNC) - the
+   checkbox, then the Left/Right arrow buttons of the ROC slider (id 32064/32065),
+   verify by preview that the image responds, then Scan + Save As as above.
+2. If the ROC slider cannot be moved by VNC click, try clicking the edit box
+   (id 1072) and typing the value (that is how the 25 Dec ladder was made).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
