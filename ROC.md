@@ -956,22 +956,36 @@ in this harness run, so that LUT is built by a later stage we have not run.
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
-  The SetROCAdjustment stub and the stage-4 string pull both ways.
+  **Answered 2026-12-29:** in the DLL - opcode 0x0b (FUN_100192f0 measures
+  six leakage coefficients from the image; FUN_10016830 applies them, gain
+  SetROCAdjustment).  The host only calls the export.
 * Is the knob an 8-bit "ROC strength" 0-5 like GEM (the UI shows a slider)?
+  Still open: the DLL takes a float gain (v enters the coefficients linearly,
+  v = 0 identity); the mapping from the slider number to that float is not
+  known.
 * Does ROC depend on the measured film dye curves (host colour tables) or
-  on per-image statistics?
+  on per-image statistics?  **Answered 2026-12-29:** per-image - the six k's
+  come from the measure stage (FUN_100192f0) on the scanned image, the stats
+  block DAT_10079390 and ctx+0x7c..0x90; they differ between gem0 and the
+  synthetic src.bin, including sign.
 * What settings was gem0 actually scanned at (the "first accidental
-  setting")? Its repeat gem0b matches gx0, so gem0b almost certainly had
+  setting")?  Its repeat gem0b matches gx0, so gem0b almost certainly had
   ROC 5 like the rest of the ladder.  Without a controlled ROC-0 scan the
-  gem0 -> gx0 mapping is one uncontrolled point.
+  gem0 -> gx0 mapping is one uncontrolled point.  And after the Wine
+  measurement: the ROC unmix cannot be the gem0 -> gx0 change anyway (it
+  subtracts and is only a few per cent), so treat that pair as a host/LUT
+  transform, not as a ROC oracle.
 * Does the R-channel mixing (out_R depends on G,B at fixed R) come from the
-  "Localcolor" step in the DLL stage-4 string?  Test against the DLL once a
-  controlled pair exists.  **Partly answered 2026-12-29:** the mixing is the
-  fade-correction unmix (FUN_10016830/10016e20, mode 0xb stage) scaled by
-  SetROCAdjustment; the remaining neighbourhood term is the Localcolor/hist
-  LUT steps that follow.
+  "Localcolor" step in the DLL stage-4 string?  **Answered 2026-12-29:**
+  partly.  The fade-correction unmix (FUN_10016830) is real and exact, but
+  at the slider range it is ~1 % per unit of v - too small for the 34-count
+  spread in gem0 -> gx0.  The remainder sits in the LUT step FUN_100156a0
+  (and the ctx+0x2950.. ramp / histogram statistics behind it), which is not
+  yet driven.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
   0..10?  Not in the host decompile by name; check the export table /
-  DRAGSetFloatParameter path, or fit it against gem0 -> gx0 under Wine.
-* Is the ROC value stored in a exported .set file (Settings > Export
-  Settings...)?  Export attempt 3e produced no file yet.
+  DRAGSetFloatParameter path, or read it from the DLL in a live session.
+* Is the ROC value stored in an exported .set file (Settings > Export
+  Settings...)?  **Attempted 2026-12-29 (run 3e), not disproven:** the Save
+  dialog opened but no .set appeared on C:.  Retry with arrow-key menu
+  navigation and a verified File name box; the VM was left untouched.
