@@ -1248,6 +1248,140 @@ New scripts: `gem-re/tools/scripts/FindRefs.java`, `Near.java`, `DecompAt.java` 
 create the missing functions + decompile: 0x100036c0 -> /tmp/drag_loop.c, 0x10003fd0 ->
 /tmp/drag_phase2.c).  A fresh DRAGNKL1 project was imported into /tmp/nkproj for this walk.
 
+## Full-frame re-check of the level-stage chain - 2026-12-29 02:20-02:45 AEDT
+
+Host only, no VM.  Ultron asked whether the earlier negative ("case 0x0b's level LUT does not
+explain gem0 -> gx0") was a region / units artefact of the 36-tile probe.
+
+### What the 36-tile sample actually was
+
+probe108/109 run 36 tiles of 16x16 pixels (9216 px = 0.28 % of the crop) on a 6x6 grid inside
+the 1469x2275 crop: xs = {0, 293, 586, 879, 1100, 1300}, ys = {0, 455, 910, 1365, 1820, 2200}.
+The sample is biased: its input mean is 64.80 / 68.60 / 71.09 against the crop mean
+64.81 / 70.81 / 74.08 (G -2.2, B -3.0 counts).
+
+### Units
+
+- harness input: `gem-re/wine32/drive_c/drag/src_gem0.bin` is exactly gem0.tif crop
+  (x 252..1721, y 350..2625) as uint16 = **8-bit code << 4** (`np.array_equal(src, crop*16)`,
+  max 4080) - the 12-bit-in-16 scale the VST LUT (ctx+0x2940) expects: LUT[4080] = 3.207 /
+  4.32 / 3.12, LUT[65535] = 30.28 / 55.18 / 28.55.
+- harness output is 16-bit 0..65535: FUN_100156a0 maps (v - min) * 65535/(max - min) through
+  the level LUT with DAT_1007edb8 = ctx+0x2908 = 65535.  **8-bit code = out16 / 257**
+  (255/65535).  /256 is quoted too (it is +0.5 code).
+
+### The full-frame run - probe110
+
+`GEM-RE/harness/probe110.c` = probe109 + argv[6] "full": the same per-block
+FUN_10016830 -> FUN_100156a0, over **all 12922 blocks** (91 x 142 of 16x16) that cover the crop -
+the same block count the DLL itself shows at the DRAGCore call site (n=12922).  `first` is 1 for
+block (0,0) only, as DRAGCore case 0x0b does (DAT_1007955c = 1 when param_4 != 0, then 0).
+Sample pixels: rows 350..2622, cols 252..1708 of the 3946x5959 TIFF = 1456x2272 = 3,308,032 px
+(98.99 % of the crop).  Output dumps p110v0_full.bin / p110v5_full.bin (block-major float32).
+Logs `p110_v0.log`, `p110_v5.log`.
+
+Means over those same pixels (8-bit codes):
+
+| chain | R | G | B |
+|---|---:|---:|---:|
+| gem0 crop | 64.69 | 70.54 | 73.79 |
+| gx0 crop | 107.86 | 66.87 | 71.37 |
+| harness v=0 (/257) | 138.05 | 127.99 | 131.62 |
+| harness v=5 (/257) | 129.07 | 118.67 | 123.53 |
+
+(/256: v=0 138.58 / 128.49 / 132.14; v=5 129.57 / 119.14 / 124.01.)
+
+Residuals against gx0, same pixels:
+
+| | mean diff R / G / B | RMS R / G / B | mean abs R / G / B |
+|---|---|---|---|
+| gem0 - gx0 | -43.17 +3.66 +2.42 | 54.66 29.07 24.89 | 47.72 24.27 20.94 |
+| out v=0 - gx0 | +30.19 +61.12 +60.26 | 42.63 65.60 63.78 | 35.28 61.50 60.47 |
+| out v=5 - gx0 | +21.21 +51.80 +52.16 | 37.08 56.94 56.01 | 29.66 52.47 52.50 |
+
+Correlation with gx0 per channel: gem0 0.695 / 0.874 / 0.919; out v=0 0.784 / 0.900 / 0.933;
+out v=5 0.779 / 0.902 / 0.938.
+
+### Decile transfer curves (bins are gem0 deciles of the channel, same pixels)
+
+R: gem0 bin edges 25 42 47 52 57 63 68 73 80 91 255
+
+| bin | gem0 | gx0 | out v0 | out v5 |
+|---|---:|---:|---:|---:|
+| 0 | 34.28 | 29.33 | 42.23 | 36.63 |
+| 1 | 44.14 | 69.82 | 91.17 | 82.16 |
+| 2 | 48.93 | 83.59 | 109.37 | 98.96 |
+| 3 | 53.97 | 102.95 | 124.54 | 113.51 |
+| 4 | 59.47 | 118.44 | 137.58 | 126.84 |
+| 5 | 65.10 | 124.97 | 148.73 | 138.42 |
+| 6 | 69.95 | 127.10 | 157.47 | 147.54 |
+| 7 | 75.79 | 130.54 | 167.66 | 158.33 |
+| 8 | 84.37 | 135.94 | 182.80 | 174.85 |
+| 9 | 105.70 | 149.61 | 208.79 | 203.05 |
+
+G: gem0 bin edges 25 35 40 44 50 58 71 85 99 122 255
+
+| bin | gem0 | gx0 | out v0 | out v5 |
+|---|---:|---:|---:|---:|
+| 0 | 31.98 | 1.45 | 50.42 | 44.67 |
+| 1 | 37.20 | 10.48 | 70.85 | 63.28 |
+| 2 | 41.40 | 21.02 | 85.76 | 76.97 |
+| 3 | 46.36 | 32.05 | 101.70 | 91.49 |
+| 4 | 53.11 | 48.58 | 119.75 | 107.99 |
+| 5 | 63.82 | 66.31 | 136.45 | 124.38 |
+| 6 | 77.93 | 93.98 | 151.86 | 140.29 |
+| 7 | 91.03 | 111.53 | 164.51 | 153.79 |
+| 8 | 107.95 | 121.28 | 179.45 | 170.33 |
+| 9 | 150.52 | 154.84 | 211.23 | 206.00 |
+
+B: gem0 bin edges 21 31 35 41 50 59 79 97 111 133 255
+
+| bin | gem0 | gx0 | out v0 | out v5 |
+|---|---:|---:|---:|---:|
+| 0 | 27.21 | 1.36 | 50.40 | 47.11 |
+| 1 | 32.37 | 5.50 | 70.94 | 64.65 |
+| 2 | 37.14 | 15.41 | 86.46 | 78.69 |
+| 3 | 44.90 | 37.99 | 107.29 | 97.77 |
+| 4 | 53.65 | 53.30 | 125.69 | 114.94 |
+| 5 | 67.37 | 73.22 | 142.33 | 131.74 |
+| 6 | 87.96 | 105.72 | 159.41 | 149.60 |
+| 7 | 103.35 | 122.00 | 172.09 | 163.15 |
+| 8 | 119.96 | 131.04 | 184.01 | 176.19 |
+| 9 | 159.19 | 160.23 | 209.12 | 203.42 |
+
+### Verdict: still misses - it was not a region or units artefact
+
+Full frame, same pixels, divisor stated, and the level stage still lands at 138 / 128 / 132 at
+v=0 against gx0's 108 / 67 / 72: +30.2 R, +61.1 G, +60.3 B.  v=5 only moves it to 129 / 119 / 124.
+The oracle wants R +43 % and G/B slightly **down**, with the black end of G and B crushed
+(gx0 G at gem0 bin 0 is 1.45 against gem0's 31.98) - the harness LUT lifts every bin instead.
+So the 36-tile conclusion stands: **the level LUT built from the crop-derived, ROC-unmixed
+reference does not reproduce gem0 -> gx0**.
+
+Where the residual lives: ctx+0x2950 min 0.664379 (the B minimum) and max 4.305575 (the G
+maximum) are global across channels in FUN_10016230, and the whole level LUT follows from the
+reference image's histogram inside that ramp.  Reference means 1.557 / 1.749 / 1.652.  Any error
+in the reference (downsample filter and phase, whether the host block is really this crop, the
+VST input scale, the un-unmixed content before the unmix) moves min/max and with them the whole
+LUT.  gem0 -> gx0 stays PROVISIONAL.
+
+### All twelve / thirteen gem_pairs files measured (host, 4x box reduce, full frame)
+
+| file | R | G | B | | file | R | G | B |
+|---|---:|---:|---:|---|---|---:|---:|
+| gem0 | 91.5 | 107.5 | 109.5 | | gx0 | 122.7 | 109.3 | 110.5 |
+| gem0b | 123.7 | 110.2 | 111.7 | | gx1 | 126.3 | 112.1 | 114.8 |
+| gem1 | 124.9 | 110.6 | 113.5 | | gx2 | 127.0 | 112.2 | 115.2 |
+| gem2 | 127.1 | 112.5 | 115.3 | | gx3 | 125.7 | 111.4 | 114.1 |
+| gem3 | 127.5 | 112.8 | 115.6 | | gx4 | 126.7 | 111.8 | 114.3 |
+| gem4 | 128.3 | 112.8 | 115.8 | | rep1_gem1 | 123.4 | 110.4 | 114.2 |
+| | | | | | rep2_gem1 | 123.8 | 110.4 | 114.9 |
+
+Crop (x 252..1721, y 350..2625) means: gem0 64.8 / 70.8 / 74.1, everything else
+106.4-114.0 / 67.0-70.3 / 71.7-76.2.  So **gem0 is the only file in its class**; every other
+gem*/gx* frame (12 files) sits at 122.7-128.3 / 109.2-112.8 / 110.5-115.8 full frame.  The
+ROC-0/5 gap is real and large, and any model has to reproduce it.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
