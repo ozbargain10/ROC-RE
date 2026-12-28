@@ -1,7 +1,7 @@
 # Digital ROC - state of knowledge
 
-Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:30 AEDT,
-closed out at 02:09-02:15 AEDT (see the Close-out section before Open questions).
+Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:10 AEDT,
+closed out at 02:09-02:10 AEDT (see the Close-out section before Open questions).
 
 ## What ROC is
 
@@ -1382,7 +1382,7 @@ Crop (x 252..1721, y 350..2625) means: gem0 64.8 / 70.8 / 74.1, everything else
 gem*/gx* frame (12 files) sits at 122.7-128.3 / 109.2-112.8 / 110.5-115.8 full frame.  The
 ROC-0/5 gap is real and large, and any model has to reproduce it.
 
-## Close-out - 2026-12-29 02:09-02:15 AEDT (host only; VM stopped, no capture)
+## Close-out - 2026-12-29 02:09-02:10 AEDT (host only; VM stopped, no capture)
 
 Ultron's stand-down after the full-frame probe110 result.  Honest state of the ROC work.
 
