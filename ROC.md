@@ -189,6 +189,38 @@ step is to follow those two tables (and the mode-0xb branch of
   scanner settings; (b) fix the guest NIC (driver / DHCP) or extract files
   by mounting the qcow2 after shutdown.
 
+## Capture attempt 2 - 2026-12-28 20:40-21:10 AEDT (settings verified, no TIFF saved)
+
+- Cause of the greyed sliders (from the manual, commit 9a79b21): the
+  Digital ICE4 Advanced palette has an **Enable Post Processing** check box;
+  the Digital ROC and Digital GEM sliders are disabled until it is ticked.
+  `docs/ns4.txt` (extracted from `docs/NS4_man.pdf`): "To use Digital ROC,
+  select Enable Post Processing and choose a value for color reconstruction
+  using the Digital ROC slider or by entering a value between 0 (Digital ROC
+  off) and 10 (maximum effect) in the text box to its right. The default
+  setting is 5."  Same wording for Digital GEM (0-4, default 3).  Also on the
+  4000 ED, ROC/GEM are unavailable with the FH-G1 holder; Digital DEE is not
+  on the LS-4000 at all.
+- Verified in the VM (OCR of screenshots): Tools > Digital ICE4 Advanced
+  shows Digital ICE, Digital ROC, Digital GEM greyed; after ticking Enable
+  Post Processing the ROC and GEM sliders become active.  ROC set to 0 and
+  GEM set to 0 (sliders far left, text boxes read 0); Digital ICE checkbox
+  shows ticked.
+- Nikon Scan closed itself mid-attempt (tasklist showed no NikonScan
+  process); relaunched from the Start menu, device found ("Nikon SUPER
+  COOLSCAN 4000 ED 1.10 @ IEEE1394"), Preview ran (Thumbnail 1, 1000x1000).
+- No TIFF could be produced.  The guest display is 800x600 (only mode offered
+  by the standard VGA driver) and the Save As / TIFF-options dialogs are wider
+  than that: the Save/Cancel/OK buttons sit off-screen.  Typing
+  C:\Users\dylan\Desktop\roc0.tif into the File name box and pressing Enter
+  brought up the TIFF options dialog, but no file was written:
+  `dir /s /b c:\*.tif` in the guest lists only the old gem*/gx*/drag files and
+  `dir C:\Users\dylan\Desktop` shows no roc*.tif.  The guest NIC is still
+  unconfigured, so upload was not possible either.
+- State on exit: VM stopped, FireWire returned to the host (/dev/sg0 on
+  M90q).  qcow2 has no new .tif.  Two PowerShell windows and a cmd window are
+  left open in the guest session.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
