@@ -1,7 +1,7 @@
-# Digital ROC - state of knowledge, plan (NOT STARTED)
+# Digital ROC - state of knowledge
 
-Set up 2026-12-28 19:45 AEDT.  Nothing here has been analysed yet; this
-file is the starting point for the ROC work.
+Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:30 AEDT,
+closed out at 02:09-02:15 AEDT (see the Close-out section before Open questions).
 
 ## What ROC is
 
@@ -1381,6 +1381,75 @@ Crop (x 252..1721, y 350..2625) means: gem0 64.8 / 70.8 / 74.1, everything else
 106.4-114.0 / 67.0-70.3 / 71.7-76.2.  So **gem0 is the only file in its class**; every other
 gem*/gx* frame (12 files) sits at 122.7-128.3 / 109.2-112.8 / 110.5-115.8 full frame.  The
 ROC-0/5 gap is real and large, and any model has to reproduce it.
+
+## Close-out - 2026-12-29 02:09-02:15 AEDT (host only; VM stopped, no capture)
+
+Ultron's stand-down after the full-frame probe110 result.  Honest state of the ROC work.
+
+### 1. What is proven in DRAGNKL1.dll
+
+* **SetROCAdjustment (0x1000daf0) is the ROC gain.**  It stores its float argument to
+  _DAT_1032ae44; FUN_10016830 reads it as `*(float*)(modeblk+0x24)` at the start of a stage and
+  scales the six leakage coefficients by it.  Live reading at the default palette (ROC 5):
+  gain ~0.00988.
+* **The ROC unmix FUN_10016830 is exact and linear in the gain**, and **v = 0 is the identity**
+  (measured: residual 0.000000 over 9216 samples x 3; table in "The ROC algorithm, measured
+  under Wine").
+* **The level stage is FUN_10016230 -> FUN_100156a0.**  DRAGCore case 0x0b, first block:
+  copy the packet channel slots `*(packet+0x40..)` -> `DAT_1007cee8 = *(packet+0x40+4*nch)`
+  (the +0x4c slot for nch=3) -> `FUN_10016e20(DAT_1032dcac, DAT_1007cee8, ctx, modeblk)`
+  (ROC unmix of the normalise-statistics image into that slot) -> `FUN_10016230(DAT_1007cee8,
+  ctx, modeblk, 0)` which scans the reference per channel to write the global ramp
+  min[3] at ctx+0x2950/54/58 and max[3] at ctx+0x295c/60/64 (all six equal in the harness -
+  global over the image, not per channel) and fills the three 65536-float level LUTs at
+  ctx+0x659c/65a0/65a4.  Per block then: FUN_10013f40 gather -> FUN_10016830 -> FUN_100156a0
+  (t = (y-min[c])*65535/(max[c]-min[c]), clip, LUT lookup) -> FUN_10018780 scatter.
+* **The reference is the ROC-unmixed normalise-statistics image**, produced by the DLL itself
+  (GetNormalizeStatistics @0x1000d360 writes it into the block; SetNormalizeStatistics sets
+  DAT_1032dcac).  It is not a host image and not the raw op-0x06 buffer.
+* **The packet is built inside the DLL**: record table at 0x10071198 (count byte) / 0x1007119c
+  (records, stride 0xd4); the runner at 0x100036c0 allocates every channel buffer via the
+  callback and the +0x40..+0x4c slots are those buffers.  The host call site FUN_10019d90
+  passes 0x64 (a step budget) as DRAGProcess's packet argument, not the packet.
+* **The 0x0b stage runs in the live host**: live attach (attachdbg13.exe, 01:18-01:24) read
+  mode word base+32ae20 = 11 (0xb) and hit the first !=0 call on the first Preview.
+
+### 2. What is NOT reproduced
+
+* **gem0 -> gx0 is not reproduced** by anything driven so far: not the unmix at any gain
+  (v 0.5..10), and not the level stage built the way 0x0b builds it (probe109 36 tiles;
+  probe110 all 12922 blocks of the crop = 3,308,032 px).  Full-frame v=0 = 138.05 / 127.99 /
+  131.62 and v=5 = 129.07 / 118.67 / 123.53 (8-bit, out16/257) against gx0's 107.86 / 66.87 /
+  71.37 - the LUT lifts every bin (darkest decile ~50 where gx0 has 1.4).  So the negative is
+  not a region or units artefact.
+* **gem0 -> gx0 stays PROVISIONAL.**  gem0 is the only file in its class (full frame 91.5 /
+  107.5 / 109.5); the other twelve gem*/gx* frames are 122.7-128.3 / 109.2-112.8 / 110.5-115.8.
+  The gap is real and large; no model here reproduces it yet.
+* The slider number 0..10 -> SetROCAdjustment float map is still open beyond the one live
+  reading (~0.00988 at the default palette, i.e. slider 5).
+
+### 3. The one decisive measurement still missing, and how to get it
+
+A live attach in a running Nikon Scan at ROC 5, reading, on the first-stage hit:
+
+* the ramp `ctx+0x2950..0x2964` (min[3] and max[3]),
+* the three level LUTs at `ctx+0x659c / 65a0 / 65a4` (their first/last and a few points), and
+* the six k at `ctx+0x64..0x78` (plus the gain at base+32ae44 and the mode word at base+32ae20).
+
+Delivery order, non-negotiable: **inline POST the text to 10.0.2.2:8123 first** (an inline
+`UploadString('url','POST', text)` arrives; multipart file uploads never do), **read it back**
+on the host (srv.py log) - only then `shutdown /s`.
+
+Known blockers from the earlier attempts (do not rediscover them):
+* the guest e1000 adapter was found Admin State Disabled mid-run on 2026-12-29 00:40-01:10
+  and could not be re-enabled from inside the guest - with the link down nothing is delivered;
+* each breakpoint stops the UI thread and Windows raises the "Scan has not responded" dialog;
+* the 01:18-01:24 attachdbg13 run **did** write C:\drag\live_ctx.bin, live_vstlut.bin,
+  live_levellut.bin and xform13.log to the guest disk (see that section).  They have not been
+  read back.  Check the qcow2 read-only (qemu-nbd off - the VM is stopped) before spending a
+  new run on the same data.
+
+No VM was started, no capture and no further probes were made after the 02:55 stand-down.
 
 ## Open questions
 
