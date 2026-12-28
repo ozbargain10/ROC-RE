@@ -480,6 +480,35 @@ Continuing run 3b with Ultron's two levers (keyboard on trackbar 1070, edit box
   goes white-on-white or the text is clipped at the top edge.  `utils.exe q`
   output was readable earlier in the session (SUM ICE=.. PP=.. pROC=..).
 
+## Capture run 3d - 2026-12-28 23:40-23:55 AEDT (palette expanded, no scan)
+
+* Palette expanded: double-click its collapsed title bar -> window becomes
+  `Digital_ICE4_Advanced 499,2 184x140` (utils.exe). A confirm box appears
+  (是/否); answering 否 leaves it open and expanded.
+* `utils.exe q` readback (from the console screenshot, the only reliable
+  channel): `SUM ICE=0 PP=0 DEE=0 ROCc=0 GEMc=0 pROC=5 pGEM=0 eROC=5 eGEM=0`.
+* utils.exe child-window rectangles inside this palette are unusable: it
+  printed x values 1189/1200/1828/1926 on an 800x600 desktop (wmic screen
+  resolution verified 800x600). Use the screenshot pixel map instead; the
+  palette area 499,2 184x140 has two framed controls at crop x~80 and x~136,
+  a divider at y~87 and a diagonal graphic below.
+* Guest -> host 10.0.2.2:8123 is intermittent: TcpClient to 10.0.2.2:22
+  connected, 8123 returned "actively refused" twice, then two GET
+  /getsum.ps1 arrived in the host srv.py log. No POST ever arrived.
+  Every failed connect spawns the Windows Network Diagnostics window, which
+  then covers the palette (close via "Close the troubleshooter" link ~550,351).
+* PowerShell -ExecutionPolicy Bypass -File <script>.ps1 is still refused
+  ("running scripts is disabled on this system" / PSSecurityException) - the
+  .ps1 upload idea is dead; -Command one-liners with no braces work
+  ([System.IO.File]::ReadAllText, Net.WebClient.UploadString).
+* Console input rules learned (Windows console, QuickEdit on):
+  - title bar showing "选择 命令提示符" = selection mode; Esc clears it;
+  - a single click inside the text area selects a line (highlight), and the
+    next Enter copies instead of executing; click the title bar (60,10) to
+    focus instead;
+  - `cd %USERPROFILE%` works for navigation (backslash typing is unreliable).
+* No scan was run; no new TIFF. ROC still 5.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
