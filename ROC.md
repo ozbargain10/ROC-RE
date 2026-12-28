@@ -987,6 +987,76 @@ ctx+0x64..0x78 coefficients and to dump ctx+0x2950 and the ctx+0x659c.. LUTs.
   PROVISIONAL (no debugger-confirmed coefficient set reproduces it) and the
   slider -> gain map is still open.
 
+## The exported .set parsed - 2026-12-29 01:14-01:22 AEDT (host only, NKN00001.set)
+
+NKN00001.set (gem-re/lab/NKN00001.set, 396418 B, the C:\drag copy which is
+byte-identical to the nkn00001.set uploaded on 28 Dec 13:27) was parsed with
+gem-re/lab/setparse.py; output saved to gem-re/lab/NKN00001.set.parsed.txt.
+
+Layout (measured):
+
+* 0..2778 - ten GUID-keyed sections (all Nikon GUIDs end in
+  a90a00aa00b1c1b7: 7a86a940, 76a43200/01/02/06/07, e42b5161, 27daadf8,
+  25daadf8, 24daadf8) holding float tables (1.0 triplets), "DEST" per-channel
+  GUIDs (9ddc7d00/01/02/03-65d4-11d1-9194-444553540000), the ASCII strings
+  "porC" (Crop reversed) and "Nikon SUPER COOLSCAN 4000 ED".  Not fully decoded.
+* 2758..2794 - the "FMDF1011" film block header (two 0x01b0 records), not part
+  of the record chain.
+* 2778..396410 - a record chain, u32 id + u32 size + payload (payload usually
+  starts u16 n, u16 type):
+    id 0x10, 0x00
+    0x15=1, 0x1d=1, 0x1f=1, 0x20=(1973,2979), 0x22=(0,0,3946,5959),
+    0x23=(1,0,float 5.4765625), 0x24=0, 0x25=1, 0x26=3, 0x27=8
+    0x29 = 393224 B = 8-byte header + THREE 65536-entry uint16 LUTs
+           (131072 B each), ALL IDENTITY (R, G, B tone curves neutral)
+    0x8006=0, 0x8007=0, 0x800c=0, 0x8012=0, 0x801d=0,
+    0x8050..0x8054=(0,0) each, 0x8070=0, then a zero terminator.
+
+Reading: the file is the Tool Chest / tone-curve export and nothing else that
+is visible: its only bulk payload is the neutral 3 x 65536 tone-curve LUT; no
+field equals 5 (the palette's ROC default) anywhere in the 2994-byte
+descriptor, and no field is a plausible 0..10 slider slot.  So either ROC is
+not stored in an exported .set at all, or it is one of the small records and
+cannot be told from a single sample.  Conclusion: **not identifiable from one
+export** - a differential export (same guest, two .set files, ROC 0 vs ROC 10)
+is the only cheap way to name the record.  Editing a copy is NOT yet a usable
+zero-UI lever.
+
+Side note: the live settings file written by Save Settings lives at
+AppData\Roaming\Nikon\Nikon Scan\4.0\Settings\NKN00001.set and was 398418 B
+(2000 B bigger than this export) - worth harvesting and diffing if the guest is
+ever stopped.
+
+## Live attach in the VM - 2026-12-29 01:18-01:24 AEDT (attachdbg13.exe)
+
+VM was back on the 25 Dec snapshot; attachdbg13.exe pushed over HTTP to
+C:\drag, Nikon Scan 4 started, Preview clicked (SA-21 dialog OK), attach run
+from the same console while the preview ran.
+
+From the console (xform13.log is on the guest disk at C:\drag\xform13.log):
+
+* `found pid=3812 exe=Nikon Scan 4.exe base=10000000
+  module=C:\Program Files\Nikon\Nikon Scan 4\DRAGNKL1.dll` - base is
+  page-aligned (0x10000000), as required.
+* `bp armed: XFORM @10016854 (orig 8b)` - the byte at the bp was 0x8b, the
+  expected instruction, so the attach is valid.
+* `hit 1 ... first=1`: the first !=0 call fires immediately on the preview.
+* `mode word @base+32ae20 = 11 (0xb)` - the 0x0b stage DOES run in the live
+  host, which the Wine harness could not show.
+* `gain @base+32ae44 = 0.00988...` (read off the console screenshot, last
+  digits not reliable) - at the default palette (ROC 5) the SetROCAdjustment
+  gain is ~0.0099, i.e. the unmix is ~1/100 of the range that the harness
+  swept (0.5..10) - it cannot produce the gem0 -> gx0 change.
+* The dump files were written: C:\drag\live_ctx.bin, live_vstlut.bin,
+  live_levellut.bin and the full text in xform13.log (mode word, gain, scaled
+  k at base+7ee30..7ee44, ctx+0x64..0x78, ctx+0x7c..0x94, ctx+0x40..0x60,
+  ctx+0x2950 ramp).  Not yet read back: harvest them from the qcow2.
+
+What went wrong on the way: each breakpoint stops the UI thread, so Windows
+keeps raising the "Scan has not responded" dialog; End Task was used to close
+Nikon Scan at the end (the dumps were already on disk) and attachdbg13 was
+stopped with Ctrl+C.  The guest is left with cmd at a PowerShell prompt.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -1017,9 +1087,13 @@ ctx+0x64..0x78 coefficients and to dump ctx+0x2950 and the ctx+0x659c.. LUTs.
   (and the ctx+0x2950.. ramp / histogram statistics behind it), which is not
   yet driven.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
-  0..10?  Not in the host decompile by name; check the export table /
-  DRAGSetFloatParameter path, or read it from the DLL in a live session.
+  0..10?  **First reading 2026-12-29 (live attach, palette default 5): the
+  gain word at base+32ae44 is ~0.00988** (console screenshot; confirm from
+  C:\drag\xform13.log when harvested).  Slider 0 and 10 still unmapped - two
+  more live stops with the palette moved would give the curve.
 * Is the ROC value stored in an exported .set file (Settings > Export
-  Settings...)?  **Attempted 2026-12-29 (run 3e), not disproven:** the Save
-  dialog opened but no .set appeared on C:.  Retry with arrow-key menu
-  navigation and a verified File name box; the VM was left untouched.
+  Settings...)?  **Parsed 2026-12-29:** the .set holds the Tool Chest export -
+  GUID sections + a tagged record chain whose only bulk payload is the three
+  neutral 65536-entry tone-curve LUTs.  No field equals 5 and no 0..10 slider
+  slot is visible, so it is not identifiable from one export; a differential
+  export (ROC 0 vs 10) is the only cheap test.
