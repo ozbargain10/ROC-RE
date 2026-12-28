@@ -1057,6 +1057,89 @@ keeps raising the "Scan has not responded" dialog; End Task was used to close
 Nikon Scan at the end (the dumps were already on disk) and attachdbg13 was
 stopped with Ctrl+C.  The guest is left with cmd at a PowerShell prompt.
 
+## The level LUT and ramp behind FUN_100156a0 - 2026-12-29 01:47-01:55 AEDT (static + Wine harness)
+
+### Static: what fills ctx+0x2950 and ctx+0x659c/65a0/65a4
+
+DRAGCore case `0x0b` (opcode 0x0b) runs, on the first block (`param_4 != 0`):
+
+```
+FUN_10016e20(setup)
+FUN_10016230(*(float**)(packet + 0x40 + 4*nch), ctx, &mode, 0)   <- nch=3: packet+0x4c
+per block: FUN_10013f40 (gather) -> FUN_10016830 (ROC unmix) -> FUN_100156a0 (level) -> FUN_10018780 (scatter)
+```
+
+`FUN_10016230 @ 0x10016230` is the whole "Localcolor and Hist leveling"
+builder, and the reference block pointer comes from the opcode packet, not
+from a global:
+
+1. it scans `ctx+0x14` x `ctx+0x16` floats per channel (352 x 556 in the
+   harness run) from `param_1` and writes the ramp: min at ctx+0x2950/54/58,
+   max at ctx+0x295c/60/64; the same two numbers are also stored at
+   ctx+0x2968..0x2974.  It is the **global** min/max of the whole
+   3 x 352 x 556 sample set (all three slots get the same value - synthetic
+   check: ch0=1, ch1=2, ch2=3 -> min 1 1 1, max 3 3 3);
+2. `FUN_10015160`, `FUN_10021b90`, `FUN_10015300` (256-bin histogram into
+   ctx+0x2980/0x2d80/0x3180), `FUN_10020690`, `FUN_10015430` (maps at
+   ctx+0x3580/0x4580/0x5580);
+3. `FUN_10015cc0` three times, filling the three 65536-float level LUTs at
+   ctx+0x659c / 0x65a0 / 0x65a4.
+
+`FUN_100156a0` then does, per sample, per channel:
+`t = (y - min[c]) * 65535/(max[c]-min[c])`, clipped to 0..65535, lookup+lerp
+in `LUT[c]` - i.e. one common stretch for all channels, then a per-channel
+curve.
+
+Opcode `0x0d` (case `'\r'`) builds the same LUTs (with `FUN_10017040`
+instead of the 0x16e20 setup) and applies them alone through `FUN_10015620`.
+
+In the harness the three LUT pointers (ctx+0x659c..) are still NULL after the
+measure pass: the DLL allocates them only on the path it never runs here, and
+no literal store to those three fields exists in the decomp.
+
+### Harness: probe108 (GEM-RE/harness/probe108.c)
+
+After the mode 11 measure pass, probe108 gives the DLL three 64 K-float
+buffers for the LUTs, then calls `FUN_10016230` directly with the op-0x06
+buffer as the reference - the "Create normalized, downsized, median filtered
+image" output (packet 0x10071694: size 2663040 = 3 x 221920 floats, pointer
+0x44f6340).  It then runs the 36 gem0 tiles through `FUN_10016830` and
+`FUN_100156a0` as case 0x0b does.  Data:
+`gem-re/wine32/drive_c/drag/p108_build2_v0.log`, `p108_build2_v5.log`,
+`p108_build3.log`, `p108_lvllut.bin`.
+
+Ramp from that reference: min 1.0645752, max 2.43109131 (all three slots).
+
+Level LUTs (samples out of 65535):
+| LUT | 0 | 100 | 32768 | 65534 |
+|---|---:|---:|---:|---:|
+| R (ctx+0x659c) | 3893.81 | 4052.06 | 41525.6 | 65452.6 |
+| G (ctx+0x65a0) | 0 | 0 | 33543.5 | 65535 |
+| B (ctx+0x65a4) | 776.446 | 877.423 | 45255 | 65535 |
+
+### Against gem0 -> gx0
+
+Tile means, 16-bit output units (the scatter writes them straight as int16;
+/256 for 8-bit codes), input in16 mean 1036.66 / 1097.15 / 1137.43
+(=/16: 64.8 / 68.6 / 71.1, the gem0 crop):
+
+| chain | R | G | B | R/G | G/B |
+|---|---:|---:|---:|---:|---:|
+| gem0 input (in16/16) | 64.8 | 68.6 | 71.1 | 0.945 | 0.965 |
+| 0x16830 only, v=0 (p107, VST mean) | 1.551 | 1.706 | 1.605 | 0.910 | 1.063 |
+| + FUN_100156a0, v=0 | 125.8 | 109.1 | 134.8 | 1.153 | 0.809 |
+| + FUN_100156a0, v=5 | 122.2 | 91.6 | 129.8 | 1.334 | 0.705 |
+| Oracle gx0 (8-bit) | 107.98 | 67.24 | 71.74 | 1.606 | 0.937 |
+
+The level LUT stage is the first thing measured that moves the colour by
+tens of per cent, and v=5 moves R/G the right way (1.153 -> 1.334).  But the
+pattern is not the oracle's: it lifts all three channels (G +34%, B +83% at
+v=5) where gem0 -> gx0 lifts R only (+67%) and leaves G/B nearly alone.
+So the leveling built from the op-0x06 downsized image is **not** the
+gem0 -> gx0 transform either - the reference block the host passes at
+packet+0x4c (and/or the mode-block amounts read at param_3+0x30/0x34) must
+differ from what the harness has.  gem0 -> gx0 stays unexplained / provisional.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -1085,7 +1168,10 @@ stopped with Ctrl+C.  The guest is left with cmd at a PowerShell prompt.
   at the slider range it is ~1 % per unit of v - too small for the 34-count
   spread in gem0 -> gx0.  The remainder sits in the LUT step FUN_100156a0
   (and the ctx+0x2950.. ramp / histogram statistics behind it), which is not
-  yet driven.
+  yet driven.  **Update 01:55:** the LUT/ramp are now driven in the harness
+  (probe108, see the section above): the leveling does move colour by tens
+  of per cent, but from the op-0x06 reference it lifts G and B too and does
+  not reproduce gem0 -> gx0 - the host's reference block is still missing.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
   0..10?  **First reading 2026-12-29 (live attach, palette default 5): the
   gain word at base+32ae44 is ~0.00988** (console screenshot; confirm from
