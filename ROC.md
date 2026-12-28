@@ -221,6 +221,80 @@ step is to follow those two tables (and the mode-0xb branch of
   M90q).  qcow2 has no new .tif.  Two PowerShell windows and a cmd window are
   left open in the guest session.
 
+## Capture run 2 - 2026-12-28 21:05-21:55 AEDT (TIFF dialogs reachable, but Nikon Scan writes no new file)
+
+Goal: four captures on Thumbnail 1, 1000x1000 - roc0 (ROC 0, GEM 0), roc3, roc5, and
+ICE-only (ROC 0, GEM 0, Digital ICE off).  Result: **none of the four were produced.**
+
+### What worked
+
+- Palette state set in the VM and confirmed by screenshot: Enable Digital ICE ticked
+  (Normal), Enable Post Processing ticked, Digital ROC 0, Digital GEM 0.
+- The 800x600 screen is NOT the blocker.  The TIFF-options dialog can be dragged left
+  by its title bar (VNC drag (500,297)->(100,297)) and then OK / Cancel are on screen;
+  OK clicked at (411,444).  The dialog accepted and saving started ("Saving: 0% ...")
+  and ended "Scan finished." - no error box, no warning.
+- Keyboard drive through the QEMU monitor works: `sendkey alt-f`, `sendkey a`
+  (File > Save As), `sendkey alt-s` (Save button), `sendkey ret`; helper
+  `gem-re/mon.py` (root, monitor.sock).  File name box editable with the normal VNC
+  type path.
+
+### What did not work: no file for a new name
+
+Every attempt to save to a name that did not already exist ended at "Scan finished."
+with no file on disk.  Tried, in order:
+
+- Save As -> C:\Users\dylan\Desktop\roc0.tif (dialog box said "already exists ...
+  replace?", answered Yes - for a file that did not exist) -> TIFF dialog OK -> scan -> no file
+- Save As -> C:\Users\dylan\roc0.tif -> same
+- Save As -> roc0.tif (relative, Save in: Desktop) -> same
+- preview (1000x1000, Thumbnail 26) then Save As -> roc0.tif -> same
+- Scan button (full scan) then Save As -> roc0.tif -> same
+- File > Save a Copy -> C:\Users\dylan\captest\roc0.tif (new folder) -> same
+- File > Save a Copy over an existing file in captest (copied from gem0.tif) ->
+  overwrite prompt (Chinese UI), Yes -> TIFF dialog OK -> no write, file unchanged
+
+Verified from the guest: `dir /s /b C:\*.tif` and
+`forfiles /p C:\ /s /m *.tif /d +0` - the only .tif touched that day anywhere on C:
+is C:\Users\dylan\Desktop\gx0.tif, at 10:21:02 guest time (UTC-11 offset, ~21:21
+host).  The filesystem itself is writable from cmd (echo, copy, fsutil 70 MB file all
+fine), 17 GB free, so not permissions or space.
+
+### The one file that WAS written: gx0.tif
+
+The single save that reached the disk happened when the document in the scan window
+was already named gx0 (title bar [gx0] / the File menu "1 ...\gx0" recent entry):
+Save As with "roc0.tif" typed and "replace?" answered Yes wrote **C:\Users\dylan\Desktop\gx0.tif**,
+not roc0.tif.  70,754,794 B, 5959x3946 x 3 samples (full frame, not the 1000x1000
+preview).  sha256 a4ad21cd... != the 12/25 gx0.tif (e58c3442...), i.e. the 12/25
+gx0 (ROC 5, GEM 0 from the GEM ladder) has been overwritten in the guest; the
+12/25 copy is still in gem-re/gem_pairs/gx0.tif and today's file is saved as
+gem-re/roc_run2_gx0_full.tif.
+
+Working hypothesis for the rest of the work: "Save As" honours the document's own
+name (and writes nothing when the document has none / is a preview); the typed
+File name is discarded.  The "already exists - replace?" prompt fires for names that
+do not exist, so it is not a usable signal.
+
+### Other quirks seen
+
+- After a kill of qemu, Windows boots through "Windows Error Recovery"; Nikon Scan
+  then sometimes reports "unable to find any active devices" at first launch
+  (closing and relaunching fixes it).
+- One Save As started a scan and hung at 12% ("Nikon ... acquiring scan 1394"); the
+  progress window Stop button did nothing, qemu had to be killed.
+- a clean shutdown via monitor `system_powerdown` did not complete while that
+  progress window was up; qemu `quit` was needed.
+- Desktop holds ~55 zero-byte Nkn*.tmp files (Nikon Scan's scratch files - the
+  "temporary file folder" was left at the default) plus t.txt / t2.txt from this run;
+  C:\Users\dylan\captest was created for the Save a Copy test.
+
+### State left
+
+VM stopped after `quit`; FireWire back on M90q (`firewire_ohci`, /dev/sg0 present);
+qcow2 unchanged except Desktop\gx0.tif, t.txt, t2.txt, captest\roc0.tif (copy of
+gem0.tif), C:\Users\dylan\roc.txt etc and the odd stray Nkn*.tmp.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
