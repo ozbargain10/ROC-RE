@@ -953,6 +953,40 @@ name) - that, or the histogram statistics behind it, is the next thing to
 drive.  Note also that ctx+0x2950.. was still all zero after the measure stage
 in this harness run, so that LUT is built by a later stage we have not run.
 
+### 5. Live attach attempt in the VM - no reading obtained (2026-12-29 00:40-01:10 AEDT)
+
+Goal: breakpoint on FUN_10016830 in the running Nikon Scan, first hit with
+`first != 0`, to read the mode word (0x1032ae20), the gain (0x1032ae44), the six
+ctx+0x64..0x78 coefficients and to dump ctx+0x2950 and the ctx+0x659c.. LUTs.
+
+- `GEM-RE/harness/attachdbg13.c` built and uploaded to C:\drag in the guest; it
+  finds the Nikon Scan pid by scanning loaded modules for DRAGNKL1, arms the
+  breakpoint at base+0x16830, and on the first `first != 0` hit would log the
+  values and write live_vstlut.bin / live_levellut.bin / live_ctx.bin.
+- It attached (it printed its pid/base line on the console) but **no
+  breakpoint was ever hit, because no scan was started**: the guest's e1000
+  adapter was found in Admin State Disabled / Media disconnected (upload of the
+  log to the host failed with HTTP 400; the host-side servers saw no request),
+  and the attempt to re-enable it (netsh admin=enable, WMI Enable, adapter
+  disable/enable) did not restore the link.  With the network down the log could
+  not be read back either.
+- The VM was reset (system_reset after an ACPI powerdown that did not complete)
+  and now loops: Windows Error Recovery -> Startup Repair ("could not detect a
+  problem") -> back to the menu; "Start Windows Normally", "Last Known Good
+  Configuration" and "Safe Mode" all return to the menu.  The disk was checked
+  from the host (qemu-nbd + ntfsfix -n: clean, 10 GB free, no Minidump);
+  qemu is stopped.
+- The qcow2 still carries the internal snapshot `after-nikonscan-install`
+  (2026-12-25 01:08:50); reverting to it would give a bootable VM again at the
+  cost of every guest-side change since 25 Dec (all host-side data is safe).
+- Disk contents of note: C:\drag has 70 MB TIFFs g0..g4, h1..h3 (28 Dec scans)
+  and **C:\drag\NKN00001.set (28 Dec 21:19, 396418 B)** - the exported
+  settings file does exist.  A copy is at `gem-re/lab/NKN00001.set`; it is a
+  binary blob with embedded lookup tables and has not been parsed.
+- What the run did not touch: the gem0/gx0 pair status.  gem0 -> gx0 stays
+  PROVISIONAL (no debugger-confirmed coefficient set reproduces it) and the
+  slider -> gain map is still open.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
