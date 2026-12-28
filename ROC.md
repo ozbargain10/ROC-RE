@@ -379,6 +379,71 @@ roc-re/captures/ (and in gem-re/up/ the scripting files).  Scratch pngs in /tmp.
 2. If the ROC slider cannot be moved by VNC click, try clicking the edit box
    (id 1072) and typing the value (that is how the 25 Dec ladder was made).
 
+## Capture run 3b - 2026-12-28 22:56-23:25 AEDT: real VNC mouse input tried, no new scans
+
+Ultron's next lever was real input through the VNC console (vncdotool on M90q,
+`-s 127.0.0.1::5900`).  The guest was booted again with vm.sh (firewire-vm first)
+and the previous session (document iceonly.tif loaded, ROC 5, GEM 0) was restored.
+
+### Tool that finally made the palette readable
+
+The Win32-message helpers from run 3 (setice.ps1 etc.) could not be reused:
+in this boot Add-Type fails in the guest with "type name 'RC' already exists" for
+every new type name, and UIAutomationClient is not loadable under PS 3.
+So a small C# console utility was compiled ON the guest with the .NET 4 compiler
+(the command must be run from C:\Users\dylan so /out:utils.exe resolves):
+
+  C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe /nologo /out:utils.exe utils.cs
+  utils.exe        - full dump of every visible top-level window + the children of
+                     the "Digital ICE4 Advanced" window (id, class, text, rect, chk/pos)
+  utils.exe q      - one summary line only:
+                     SUM ICE=.. PP=.. DEE=.. pROC=.. pGEM=.. eROC=.. eGEM=..
+                     (checkbox state via BM_GETCHECK, trackbar pos via TBM_GETPOS,
+                      edit-box text)
+
+Source lives in gem-re/up/utils.cs.  The console output is read from a vncdotool
+capture (tesseract on the 800x600 console picture is useless; the crop has to be
+upscaled ~2x and read by eye).  Guest -> host POST still does not work for file
+uploads (UploadFile multipart never reaches 10.0.2.2:8123; an inline
+UploadString('url','POST','text') does arrive, so small strings can be sent).
+
+### What real input did (and could not do)
+
+- The "Digital ICE4 Advanced" window is a FLOATING tool window that moves/redocks:
+  seen at (2,274) 516x153 docked at the bottom, then floating at (412,104) 292x252.
+  Control rectangles from utils are RELATIVE to that window, so the click target
+  has to be recomputed from the window origin in the same dump.
+- Enable Digital ICE: a real left click on the checkbox centre (window origin +
+  59,14 + half of 36x11) DOES toggle it: utils showed c=1 after a click and c=0
+  after another.  So the VNC click works on this custom UI.
+- Digital ROC trackbar (id 1070, msctls_trackbar32, 80x15 at window +273,33):
+  a real click on the track centre (725,144 at the floating position) and a real
+  drag from the centre to the left end BOTH left TBM_GETPOS at 5, edit box 5.
+  -> the trackbar does not take its position from a plain channel click/drag the
+  way a stock trackbar would; the NkSlider wrapper evidently handles the mouse
+  itself.  The thumb position for value 5 was not precisely located (the track
+  is painted, not a native thumb), so the drag may have started beside the thumb.
+- The window moved between the click and the next utils run at least twice, so
+  an absolute coordinate read from one screenshot is stale by the next action.
+
+### State when this pass stopped (23:25 AEDT, VM still running, console open)
+
+SUM line: ICE=0 PP=0 DEE=0 pROC=5 pGEM=0 eROC=5 eGEM=0 - i.e. the palette is
+back at the running defaults; nothing is ticked.  No new scan was taken.
+Desktop still has roc0/roc3/roc5/iceonly.tif from run 3 (all ROC 5 / GEM 0).
+
+### Next (in order)
+
+1. Use utils.exe + a fresh dump before EVERY click to compute the click point from
+   the current window origin (never reuse coordinates across a click).
+2. Tick Enable Digital ICE, then locate the ROC thumb (utils: the trackbar rect
+   80x15; the thumb is drawn where the track is brightest - or simply try drags
+   starting at several x positions, re-reading pROC after each) and set 0 / 3 / 5.
+3. If pROC cannot be changed by mouse at all, edit box 1072 (value 5) is the
+   other input: click it, Ctrl+A, type the value, Enter; re-read eROC via utils.
+4. Only then Scan + File > Save As (roc0.tif / roc3.tif / roc5.tif) and compare
+   with ImageChops.  Success criterion: roc0 vs roc5 differ (bbox not None).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
