@@ -159,6 +159,36 @@ by name, sits behind the `DAT_1032ae20 == 0xb` table pair (`DAT_1006924c`,
 step is to follow those two tables (and the mode-0xb branch of
 `FUN_10012c10`/`FUN_100121a0`), not to guess from the label.
 
+## Capture attempt 1 - 2026-12-28 20:30-20:37 AEDT (blocked, nothing usable)
+
+- VM started with the FireWire card (`vm.sh firewire-vm`, `vm.sh start`).
+  Nikon Scan 4 first said "Could not find any active devices"; one
+  `system_reset` via the QEMU monitor fixed it (same as earlier today).
+- Opened Nikon Scan, Preview worked.  The "Tools" palette has a
+  "Digital ICE" tab with the four checkboxes: **Digital ICE** ticked
+  successfully (preview re-taken with it, ~40 s).  **Digital ROC and
+  Digital GEM are greyed out** in that palette - both with Digital ICE
+  ticked and unticked, and after an ICE preview.  So the ROC slider could
+  not be set at all; no ROC 0 / 3 / 5 pair was taken.
+- One 1000x1000 crop (dragged on the preview thumbnail) was scanned with
+  Digital ICE only and saved in the guest as
+  `C:\Users\Nick\Desktop\roc_ice.tif` (ICE on, ROC off) - the baseline
+  only.  It is still inside `gem-re/win7vm.qcow2`; it could not be
+  uploaded.
+- Upload path broken too: the guest has **no network adapter configured**
+  (`ipconfig /all` prints only "Windows IP Configuration"; `ping 10.0.2.2`
+  100 % loss) even though qemu was started with `-netdev user -device
+  e1000`, so the WebClient upload to 8123 could not run.  The Windows Run
+  dialog also cannot resolve `cmd` / `powershell` by bare name (full path
+  `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` opens a
+  console fine).
+- VM stopped, FireWire returned to the host; scanner `/dev/sg0` back on
+  M90q.  `nkfilm` GUI not started.
+- Next capture needs: (a) find why ROC/GEM are greyed in the Tools palette
+  (film type? ICE mode? a hidden prerequisite) - check the General tab /
+  scanner settings; (b) fix the guest NIC (driver / DHCP) or extract files
+  by mounting the qcow2 after shutdown.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
