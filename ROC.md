@@ -1451,6 +1451,101 @@ Known blockers from the earlier attempts (do not rediscover them):
 
 No VM was started, no capture and no further probes were made after the 02:55 stand-down.
 
+## LIVE measurement of the ROC level stage - 2026-12-29 10:21-10:45 AEDT (attachdbg14, preview at ROC 5 / GEM 0)
+
+The one measurement from the 02:55 stand-down.  VM started from the 25 Dec snapshot state with the
+FireWire card (vfio-pci 03:00.0) attached; media_loaded 1 strip, scanner powered (Ultron, 10:09).
+No system_powerdown, no QEMU reset; the VM was shut down with shutdown /s /t 0 at the end.
+
+### Getting a preview to run the 0x0b stage (three blockers, all on the way)
+
+1. **Device error 10.**  First Nikon Scan launch: "Nikon Scan was unable to find any active
+   devices".  Win32_PnPEntity: Name=Nikon SUPER COOLSCAN 4000 ED, Status=Error,
+   ConfigManagerErrorCode=10 (the 1394 controller and the SBP2 device were OK).  Fixed in Device
+   Manager (devmgmt.msc): right-click the scanner -> Disable, then -> Enable.  After that
+   Status=OK, ErrorCode=0, and Nikon Scan found "Nikon SUPER COOLSCAN 4000 ED 1.10 @ IEEE1394".
+   No QEMU reset was needed.
+2. **Nikon Scan is started from C:\Program Files\Nikon\NkScan4\Nikon Scan.exe** (not
+   "Nikon Scan 4"); there is FDUtility.exe next to it.  Its document window is an MDI child
+   (class Afx:02810000:0...) titled "Nikon SUPER COOLSCAN 4000 ED 1.10 @ IEEE1394"; the
+   toolbar buttons are a Static label (text "Preview") with an owner-drawn Button NEXT TO it -
+   the clickable rect is the Button below the label: Preview Button [121,442-168,489], centre
+   (144,465).  The label itself (y 431-444) does nothing, BM_CLICK on the Button does nothing,
+   PostMessage to the Static's parent does nothing; a real SetCursorPos+mouse_event at
+   (144,465) works.  The Tools palette (top-level "Tool Palette 1", class Afx:02810000:3) is
+   owner-drawn (no visible child controls) - its contents are not reachable as child windows.
+3. **Enable Post Processing was OFF in the snapshot state** (the Digital ICE4 Advanced dialog
+   exists invisibly; Enable Post Processing Button, BM_GETCHECK=0, ROC and GEM trackbars
+   disabled).  With PP off, two Preview runs produced NO hit of FUN_100156a0 at all.
+   Fix: ShowWindow the parent dialog (#32770) of "Enable Post Processing", then a real mouse
+   click on the checkbox (BM_GETCHECK 0 -> 1).  After that the ROC/GEM sliders enabled:
+   Digital ROC trackbar (msctls_trackbar32, max 10) pos=5, Digital GEM (max 4) pos=3 -> set to
+   0 with TBM_SETPOS + WM_HSCROLL (the lever that did work programmatically in Dec 28).
+
+### attachdbg14 (new, GEM-RE/harness/attachdbg14.c)
+
+Breakpoint at DRAGNKL1 FUN_100156a0 (base+0x156a0; on this run base=0x02a50000, bp @0x02a656a0,
+orig byte 0x8b).  FUN_100156a0(a1=buf, a2=ctx, a3=first) is called from DRAGCore **case 0x0b**
+only (one call site, line 11538: FUN_100156a0(&DAT_1007db10, &DAT_1032b360, DAT_1007955c));
+the other level paths (case 0x0c/0x0d) use FUN_10015620 / FUN_100159e0 instead.
+On the first hit with a3 != 0 the tool reads the memory and POSTs to 10.0.2.2:8123 FIRST
+(dbg14_sum.txt, then dbg14_levellut.bin 786432 B, dbg14_ctx.bin 512 B via raw winsock, no
+PowerShell), and only after that writes c:\drag\xform14.log and the two .bin files and detaches.
+Host side /tmp/up.log confirms: POST /dbg14_sum.txt 200, POST /dbg14_levellut.bin 200,
+POST /dbg14_ctx.bin 200 (10:38 AEDT).  Files: gem-re/up/dbg14_sum.txt, dbg14_levellut.bin,
+dbg14_ctx.bin.
+
+### What the live hit shows (preview, PP on, Digital ROC 5, Digital GEM 0)
+
+The hit is the 0x0b stage's first block: a1 = &DAT_1007db10 = 0x02acdb10, ctx = &DAT_1032b360 =
+0x02d7b360, first = 1.  Mode word at base+0x32ae20 = **6** (not 0x0b - the mode word is the
+InitDRAGCore operating mode, NOT the opcode; the opcode is known from the call site).
+
+| field | live value |
+|---|---|
+| gain base+0x32ae44 (_DAT_1032ae44) | **1** |
+| six k ctx+0x64..0x78 | **0 0 0 0 0 0** |
+| scaled k base+0x7ee30..0x7ee44 | 0 0 0 0 0 0 |
+| ctx+4, ctx+8 | 65536, 65535 |
+| ctx+0x14/0x16/0x18/0x1a | 352 / 556 / 364 / 568 |
+| ctx+0x7c..0x94 | 2.86064005 2.33411145 5.39355946 7.02110624 6.58850813 11.2234735 0 |
+| ctx+0x40..0x60 | 19700.8242 65535 8731.67578 0.000143906582 0.000134062138 0.000228351448 6948.95264 7459.22754 4379.21484 |
+| ramp min ctx+0x2950/54/58 | **2.33675861** (all three equal) |
+| ramp max ctx+0x295c/60/64 | **11.2234735** (all three equal) |
+| level LUT ptrs ctx+0x659c/65a0/65a4 | 0x0b0fac48 / 0x0b13ac50 / 0x0b17ac58 |
+
+Level LUTs (out of 65535; dbg14_levellut.bin is the 3 x 65536 float arrays):
+
+| LUT | 0 | 64 | 1024 | 4096 | 16384 | 32768 | 65535 | first nonzero |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| R | 0 | 0 | 0 | 1346.7 | 28528.0 | 63601.0 | 65535 | idx 3324 |
+| G | 434.29 | 578.31 | 2612.01 | 11188.1 | 37864.6 | 65535 | 65535 | idx 0 |
+| B | 0 | 0 | 0 | 0 | 0 | 11417.5 | 65385.8 | idx 23528 |
+
+All three monotonic.
+
+### What it says
+
+* The 0x0b stage IS the level stage, and in the live host it runs with **six k = 0 and gain 1**:
+  the ROC unmix is the identity at this moment, and the whole 0x0b effect here is the level LUT.
+* The live ramp (min 2.3368, max 11.2235, the same for all three channels) and the LUTs are
+  built from the live normalize-statistics reference (352x556), not from the gem0-geometry
+  reference of the Wine harness (which gave min 0.664, max 4.305) - the live reference is a
+  preview of the film now in the scanner, so the numbers are not comparable to gem0/gx0.
+* The G channel is lifted from 434 at input 0 (a black offset of ~434/65535) while R and B are
+  crushed to zero below idx 3324 / 23528 - the LUT is a real per-channel colour transform.
+* Gain 1 differs from the ~0.0099 read off the 01:18 screenshot (attachdbg13) - the 01:18
+  reading was taken by eye and may be wrong, or the ROC gain depends on the slider state
+  (which was PP=0 then, so the slider was disabled).  One measured fact now: with PP on,
+  ROC slider 5, GEM 0, SetROCAdjustment left the gain at 1.
+
+Still not reproduced: gem0 -> gx0 (provisional).  This run gives the live parameters of the
+level stage, not a gem0 replica: the scanner's own preview data was under it.
+
+Tools added this session (host side): GEM-RE/harness/attachdbg14.c/.exe, clickwin.c/.exe
+(window finder / real-click / trackbar / checkbox helper), gem-re/up/p*.bat (p5 log post,
+p11 window dump, p13 btn, p15 preview click, p16 pp tick, p17 tb list, p18 gem 0).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
