@@ -444,6 +444,42 @@ Desktop still has roc0/roc3/roc5/iceonly.tif from run 3 (all ROC 5 / GEM 0).
 4. Only then Scan + File > Save As (roc0.tif / roc3.tif / roc5.tif) and compare
    with ImageChops.  Success criterion: roc0 vs roc5 differ (bbox not None).
 
+## Capture run 3c - 2026-12-28 23:26-23:45 AEDT: keyboard/edit lever started, console plumbing fixed
+
+Continuing run 3b with Ultron's two levers (keyboard on trackbar 1070, edit box
+1072).  What was found and fixed on the way:
+
+- The guest console had been frozen in QuickEdit **selection** mode (title bar
+  reads "选择 命令提示符" instead of "命令提示符").  In that state typing does
+  nothing and the window looks black/empty.  Press Esc, click in the window,
+  confirm the title has no "选择" - then input works again.
+- The upload receiver `gem-re/up/srv.py` was single-threaded (socketserver.TCPServer).
+  One client that connected and sent nothing blocked it for everyone, which is
+  why GET/POST from the guest silently never arrived while curl on 127.0.0.1 still
+  worked.  Patched to ThreadingMixIn + `timeout = 5` and restarted
+  (pre-change copy: ~/backups/srv.py_pre_threaded_2333.py).
+- Nikon Scan was relaunched from the Start menu (命令提示符 first attempt pops an
+  unrelated "开始菜单项 命令提示符 但找不到" dialog a few times, then opens).
+  On the fresh launch: device found (Nikon SUPER COOLSCAN 4000 ED @ IEEE1394),
+  document gx0.tif restored, palette state ICE=0 PP=0 DEE=0 pROC=5 pGEM=0 eROC=5 eGEM=0.
+- The Digital ICE4 Advanced palette is docked to a small 88x44 window at
+  (573,97) in this session (was 292x252 floating / 516x153 docked earlier -
+  position and size differ each session; always re-read them with `utils.exe`).
+- A real click at (580,110) toggled the Enable Post Processing checkbox (the tick
+  became visible).  With PP=0 the ROC/GEM sliders are disabled per the manual,
+  so PP must be ticked before any ROC work.
+- A real click on the ROC trackbar at (585,127) followed by `key home` did not
+  visibly move the thumb.  Not confirmed with utils.exe (see below), so this is
+  not yet a finding - the trackbar may not have had focus.
+
+### Still not done
+
+- No confirmation of pROC after Home/End, no edit-box test (id 1072), no new
+  scans, no roc0/roc3/roc5 files.
+- The guest console becomes unreliable to read: after some commands the window
+  goes white-on-white or the text is clipped at the top edge.  `utils.exe q`
+  output was readable earlier in the session (SUM ICE=.. PP=.. pROC=..).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
