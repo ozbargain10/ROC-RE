@@ -779,20 +779,20 @@ applied to all six leakage coefficients - the ROC strength:
   correction);
 * ROC 5 / 10 -> gain > 0 -> the unmixing is switched on with that strength.
 
-That matches the measured gem0 -> gx0 behaviour exactly in kind: the R output
-is a positive multiple of R *minus* terms in G and B, which is what the host
-analysis found (R mixed with G and B at fixed R; residual correlations -0.24
-with each; a neighbourhood term on top from the Localcolor/hist LUT steps
-that follow in the same stage).
+That matched the measured gem0 -> gx0 behaviour in kind (R output = a
+positive multiple of R minus terms in G and B, residual correlations -0.24
+with each) - but see the measurement in the next section: the unmix is only a
+few per cent at the slider's range and cannot produce the large R lift of that
+pair.  The neighbourhood term and the bulk of the pair's change belong to the
+Localcolor/hist LUT steps that follow in the same stage.
 
 ### What this means for the port
 
 `SetROCAdjustment(v)` gives a one-argument lever that can be driven from the
-Wine harness; what numeric value Nikon Scan passes for slider 0..10 is not
-yet known (the host decompile has no call to `SetROCAdjustment` by name, so
-it may go through the export table or `DRAGSetFloatParameter` - to check).
-Next test: call `SetROCAdjustment(x)` under Wine, run mode 0xb on a gem0
-crop, and fit `x` against the measured gem0 -> gx0 transfer.
+Wine harness; what numeric value Nikon Scan passes for slider 0..10 is still
+not known (the host decompile has no call to `SetROCAdjustment` by name, so it
+may go through the export table or `DRAGSetFloatParameter`).  The Wine run is
+in the next section: v enters the unmix linearly and v = 0 is identity.
 
 ## Capture run 3e - 2026-12-29 00:24-00:30 AEDT: the .set lever tried, no file yet
 
@@ -824,6 +824,134 @@ What happened (VNC on 127.0.0.1:5900, Nikon Scan open, document gx0):
 Next for the .set lever: open Settings > Export Settings and drive the dialog
 with the File name box confirmed (click it, read it back), or use the
 menu arrow keys (Down to the Export item, Enter) instead of the accelerator.
+
+## The ROC algorithm, measured under Wine - 2026-12-29 00:33-00:50 AEDT
+
+Host-only, no VNC.  New probes `GEM-RE/harness/probe106.c` (run a chosen mode,
+call SetROCAdjustment, dump ctx) and `probe107.c` (after the measure stage,
+call the 0xb row transform FUN_10016830 directly on gem0 tiles for a sweep of
+v).  Data in `gem-re/wine32/drive_c/drag/`: `v*_in.bin`, `v*_out.bin`,
+`g0_lut.bin`, `g0_ctx.bin`, `p107_v*.log`.
+
+### 1. info[0x44] is not the mode
+
+Setting `info[0x44] = 11` (it is 6 in the file) does NOT change the mode:
+after DRAGInit the mode word 0x1032ae20 reads **8** whatever is in 0x44.  The
+mode is set inside DRAGInit's call to `InitDRAGCore` (0x1000ce40) from a
+parameter block it builds from the info; the only other writer is
+ClearNormalizeStatistics (= 0).  Calling the exported `InitDRAGCore(11, p2, p3)`
+after Begin does set the mode word to 11 and it stays 11 through the run.
+
+But the mode word is the *operating* mode (which coring family, which
+InitDRAGCore constants), NOT the program selector.  `GetDRAGProcessInstructions`
+(0x100114c0) is a jump table for ids 0..8 only; an id > 8 (e.g. 11) falls to
+0x10012172 which sets a flag (0x1007ed68 = 1) and returns nothing.  The
+DRAGProcess path in the harness runs the measure program (opcodes 0x00..0x06,
+12922 blocks each) and stops at DRAGComplete -> 1; the row-level stage
+(opcode 0x0b) is NOT reached - with mode 8, mode 6 or mode 11 alike
+(probe106: `unique opcodes: 00..06`).  That is the harness limit for this
+task, and the reason FUN_10016830 was called directly below.
+
+### 2. The six leakage coefficients (FUN_100192f0 at 0x100192f0, from the asm)
+
+Called from the opcode-0x05 stage as `FUN_100192f0(&DAT_10079390, ctx, &mode)`.
+
+```
+r_i = stats[i] / stats[3+i]                  i = 0..2   (stats = DAT_10079390)
+s   = table2[mode*3 + i0]                    i0 = first i with sum(r) < table1[mode*3+i]
+                                                (tables at 0x10328460 / 0x10328560, 3 per mode)
+R_i = s * r_i
+d0  = ctx[0x88] - ctx[0x7c]                   (three per-channel differences)
+d1  = ctx[0x8c] - ctx[0x80]
+d2  = ctx[0x90] - ctx[0x84]
+
+ctx+0x64 = d0/(d0+d1) * R0        ctx+0x70 = d1/(d0+d1) * R0
+ctx+0x68 = d2/(d2+d0) * R1        ctx+0x74 = d0/(d2+d0) * R1
+ctx+0x6c = d1/(d2+d1) * R2        ctx+0x78 = d2/(d2+d1) * R2
+```
+
+(the six K at 0x10069aa8..abc are all 1.0f).  Checked numerically on the gem0
+run below: every one of the six reproduces to 7 digits with s = 0.5.
+
+gem0 crop (gem0.tif, x 252..1721, y 350..2625, 8-bit x16 -> 16-bit):
+
+| | value |
+|---|---|
+| stats[0..2] | 211.622543, -140.129517, 256.981384 |
+| stats[3..5] | 7380.25195, 6934.12012, 7033.35254 |
+| r0, r1, r2 | 0.028674, -0.020209, 0.036538 (sum 0.045004) |
+| s (mode 6, 8 and 11 all the same) | 0.5 |
+| d0, d1, d2 | 1.312855, 1.025013, 1.019178 |
+| ctx+0x64..0x78 | 0.00805114, -0.00441594, 0.00916046, 0.00628594, -0.00568840, 0.00910831 |
+
+All six are non-zero.  The synthetic src.bin gives a different pattern
+(all negative): r = -0.0322, -0.0365, -0.0424 and ctx = -0.00852, -0.00824,
+-0.01103, -0.00760, -0.01001, -0.01019 - i.e. the signs follow the image
+statistics, not a constant.
+
+### 3. The row transform (FUN_10016830 at 0x10016830) and SetROCAdjustment
+
+`DRAGCore` case 0x0b: setup `FUN_10016e20`, per block
+`FUN_10013f40` (gather 16x16, 3 planes of 256 uint16) ->
+`FUN_10016830` (ROC unmix) -> `FUN_100156a0` (per-channel level LUT) ->
+optional `FUN_10015ec0` (modes 6,7,8,c,d,e) -> `FUN_10018780` (scatter).
+
+Signature: FUN_10016830(in_block, out_block, ctx, &mode, first).  With
+`first != 0` it loads the six coefficients, scales them by the ROC value
+`*(float *)(&mode + 0x24)` = 0x1032ae44 = **the argument of
+SetROCAdjustment**, and builds the normalisers n = 1/sqrt(1 - ka^2 - kb^2).
+Then, per sample (y = LUT[ch][sample], the VST domain, 3 planes):
+
+```
+outR = (yR - k4*yB - k0*yG) * nR      k0..k5 = ctx+0x64..0x78, all x gain
+outG = (yG - k3*yR - k2*yB) * nG
+outB = (yB - k5*yG - k1*yR) * nB
+```
+
+Measured (exact fits, residual 0.000000 on 36 tiles = 9216 samples x 3):
+
+| v | R row (yR, yG, yB) | G row | B row |
+|---:|---|---|---|
+| 0 | 1, 0, 0 | 0, 1, 0 | 0, 0, 1 |
+| 1 | 1.00005, -0.008052, +0.005689 | -0.006286, 1.00006, -0.009161 | +0.004416, -0.009109, 1.00005 |
+| 5 | 1.001217, -0.040305, +0.028477 | -0.031478, 1.001546, -0.045873 | +0.022108, -0.045600, 1.001283 |
+| 10 | 1.004895, -0.080906, +0.057162 | -0.063251, 1.006229, -0.092175 | +0.044387, -0.091553, 1.005163 |
+
+So the gain is linear in v (the k = ctx x v to 6 digits) and **v = 0 is
+identity** (out == LUT[in] exactly, max |diff| = 0).  The diagonal is
+1/sqrt(1 - k^2 - k^2).
+
+### 4. Does any v reproduce gem0 -> gx0?  No - the unmix is the small part
+
+Whole harness crop, DLL output passed back through the inverse LUT, in 8-bit
+codes (input gem0 crop mean 64.81 / 70.81 / 74.08; gx0 crop 107.98 / 67.24 /
+71.74):
+
+| v | R | G | B |
+|---:|---:|---:|---:|
+| 0 | 64.81 | 70.81 | 74.08 |
+| 1 | 64.49 | 69.34 | 73.17 |
+| 5 | 63.35 | 63.73 | 69.76 |
+| 10 | 62.17 | 57.27 | 65.97 |
+
+* G and B move the right way: the oracle's G -5.0 % and B -3.2 % would be
+  v ~ 2.4 and v ~ 2.6 by linear interpolation.
+* R moves the WRONG way: the unmix subtracts cross-channel terms, so R is
+  ~0.5 % lower at v = 2.5, where the oracle wants +67 % (64.8 -> 108).  No v
+  can turn the subtraction into a lift.
+* The oracle's colour mixing within a fixed-R bin (R=64 -> 133/123/105/99
+  across G,B quartiles, spread 34 counts) is also far too large: at v = 2.5
+  the unmix changes R by ~1 count between the G,B quartiles.
+
+Conclusion: **the fade-correction unmix is real and fully specified, and it is
+the ROC gain (SetROCAdjustment).  But it is a few-per-cent crosstalk removal;
+the large R lift of the gem0 -> gx0 pair is not this step.**  It sits in the
+same opcode 0x0b stage right after the unmix: FUN_100156a0 maps each channel
+through the per-channel level LUT at ctx+0x659c/0x65a0/0x65a4 after scaling
+by the ctx+0x2950.. ramp (the "Localcolor and Hist leveling LUTs" of the stage
+name) - that, or the histogram statistics behind it, is the next thing to
+drive.  Note also that ctx+0x2950.. was still all zero after the measure stage
+in this harness run, so that LUT is built by a later stage we have not run.
 
 ## Open questions
 
