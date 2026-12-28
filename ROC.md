@@ -509,6 +509,194 @@ Continuing run 3b with Ultron's two levers (keyboard on trackbar 1070, edit box
   - `cd %USERPROFILE%` works for navigation (backslash typing is unreliable).
 * No scan was run; no new TIFF. ROC still 5.
 
+## Host-only analysis - 2026-12-29 00:10-00:25 AEDT: the gem0 / gx0 "oracle pair"
+
+No VM, no scanner: everything below is measured on the 25 Dec TIFFs in
+`gem-re/gem_pairs/` (5959x3946, 8-bit RGB, uncompressed) on M90q.  Crop is
+rows 1000:3000, cols 1000:3000 (4,000,000 px).  Scripts in `roc-re/analysis/`
+(see its README; numpy+scipy installed to `/tmp/np`, PIL from the
+open-terminal venv).
+
+### Two-way rule: a capture only counts if it is not gx0.tif - and that is not enough
+
+The four files in `captures/` (iceonly, roc0, roc3, roc5) are **pixel-identical
+to gem_pairs/gx0.tif**: 0 of 70,516,812 pixels differ (`np.array_equal`).
+File sha256 differs only in container metadata.
+
+But a fresh scan also differs from gx0 by scan noise alone: rep1_gem1 vs
+rep2_gem1 (two scans of the same settings) differ with RMSE 5.47/4.56/4.80
+counts (R/G/B) and mean abs difference 4.6/3.7/4.0.  So "sha256 != gx0" is
+necessary, never sufficient.  What a capture must show is a **level
+signature**: e.g. crop-mean RGB ~88/118/121 (the gem0 state) against
+~139/129/129 for the ROC 5 scans, or a residual after a per-channel monotone
+fit that is far above the ~5.5-count repeat noise floor.  A same-settings
+repeat scan in the same session is the control.
+
+### The gem0/gx0 pair is not a controlled ROC pair (important)
+
+| file | TIFF DateTime | mean R,G,B | std G | Laplacian var | note |
+|---|---|---|---|---|---|
+| gem0   | 25 Dec 00:24:01 |  91.40 107.44 109.40 | 66.06 | 1021 | first scan of the session |
+| gem3   | 25 Dec 00:41:32 | 127.45 112.68 115.48 | 73.91 | 1176 | |
+| gem4   | 25 Dec 00:46:08 | 128.27 112.67 115.71 | 73.59 |  386 | |
+| gem2   | 25 Dec 00:49:49 | 126.99 112.46 115.25 | 73.79 | 1912 | |
+| gem1   | 25 Dec 00:53:03 | 124.84 110.57 113.39 | 74.16 | 2876 | |
+| gem0b  | 25 Dec 00:56:16 | 123.65 110.12 111.61 | 73.82 | 1383 | "repeat of gem0" |
+| gx0    | 25 Dec 01:05:06 | 122.59 109.18 110.47 | 73.51 | 1367 | |
+| gx1..4 | 01:08-01:17    | 125.6-126.9 111.3-112.1 114.0-115.1 | | | ROC 5, GEM 1..4 |
+| rep1_gem1 | 27 Dec 00:59:41 | 123.36 110.34 114.12 | 74.93 | 3234 | |
+| rep2_gem1 | 26 Dec 17:05:38 | 123.76 110.33 114.80 | 74.62 | 3256 | |
+
+`gem0b` - the file recorded as a repeat of gem0 (ROC 0, GEM 0) - is **the same
+image as gx0** (ROC 5, GEM 0) to scan noise; `gem0` is not.  Per-channel
+conditional-median mapping on the crop:
+
+* gem0 -> gx0 : R 32:5 64:115 96:153 128:180 160:205 192:223 (huge red lift)
+* gem0 -> gem0b: R 32:5 64:114 96:155 128:183 160:206 192:223 (same)
+* gem0b -> gx0: R 32:32 64:64 96:96 128:127 160:158 192:188 224:220
+  (identity to within a 1-2 % compression above 128)
+
+GEM_RESULTS.md also says ROC was "kept fixed at 5 (default) across the whole
+ladder": gem0b was scanned at 00:56, three minutes after gem1 at the end of
+the ladder, so gem0b most likely carries ROC 5, not ROC 0.  **The only file in
+the alleged ROC-0 state is gem0** (the "first accidental setting"), and what
+that state actually was is not recorded.  So gem0 vs gx0 measures
+"gem0's state" -> "the state of every other scan in the session", not a clean
+ROC 0 -> ROC 5 pair.  A controlled ROC pair is still not on disk.
+
+### (a) Alignment: pure translation, no roll / rotation / scale
+
+Sub-pixel cross-correlation of the green channel (parabolic peak, content
+shift applied with a cubic spline): gem0 -> gx0 = (-1.01, +5.39) px (rows,
+cols); gem0b -> gx0 = (-0.11, +1.17).  Four 800x800 corner blocks give
+(1,-6), (1,-5), (1,-6), (0,-6) - one translation to within 1 px, so no roll
+or rotation is detectable.  Residual after the fit is not edge-correlated
+(corr(|res|, gradient) = 0.01 for R, 0.08 G, 0.12 B - same as the repeat
+control 0.13), i.e. the sub-pixel alignment is good enough for the fit.
+
+### (a) Residual after a per-channel monotone fit: large, not dust-like
+
+Conditional-median LUT per channel, sub-pixel aligned crop:
+
+| channel | LUT (in:out) | res RMSE | frac abs(res)>15 | smooth part (9x9 mean) std | high-pass std |
+|---|---|---|---|---|---|
+| R | 32:5 48:59 64:115 80:135 96:153 112:167 128:180 144:194 160:205 176:217 | **15.04** | 0.278 | 10.33 | 10.82 |
+| G | 32:0 48:37 64:73 80:99 96:117 112:133 128:147 144:160 160:171 176:183 192:197 208:215 224:232 | 8.54 | 0.075 | 2.34 | 8.21 |
+| B | 32:5 48:42 64:72 80:94 96:112 112:128 128:141 144:155 160:168 176:178 192:191 208:208 224:228 | 7.42 | 0.045 | 2.08 | 7.12 |
+| (repeat baseline rep1->rep2) | identity | 5.47 / 4.56 / 4.80 | 0.011 / 0.005 / 0.005 | 0.47 / 0.41 / 0.39 | 5.45 / 4.54 / 4.78 |
+
+So the per-channel residual is 2.7x the repeat noise floor for R and is NOT
+dust-like: high-pass blobs of |hp|>20 are 1-2 px in size (median 1.0, p95
+2-3), there are 207k of them in the 4M-px crop and none larger than 50 px.
+The residual also has a **smooth component** for R (std 10.3) - a
+neighbourhood-level effect, not per-pixel speckle - and a slight positive
+bias (R: 14.1 % of px in [+15,+30) vs 9.4 % in (-30,-15], 4.5 % > +30 vs
+1.2 % < -30).  ICE interpolation would be sparse, localised and mostly one
+sign; this is not that.
+
+Bins where the residual is NOT small (res std by integer input value, counts in brackets):
+
+* R: 48:14.9 (20k) 64:18.4 (43k) 80:16.8 (51k) 96:13.8 (61k) 112:12.3 (43k)
+  128:12.2 (19k) 144:12.4 (5k) 160:12.1 (1k) - every populated mid bin is
+  > 2x the 5.8-count repeat level; only 32 (5.1) is at the floor.
+* G: 48:12.1, 64:9.7, 80:8.2, 96:8.0 ... 160:6.2, 176:7.9, 192:10.4, 208:11.8,
+  224:11.4 - above the floor at the dark end (48) and the top (>=192).
+* B: 48:7.9, 64:8.5, 80:7.0 ... 176:6.6, 192:9.2, 208:12.1, 224:11.8.
+
+### (b) Per-channel f(val) or channel mixing?  - R mixes, G does not, B mixes slightly
+
+At a fixed input value of one channel, median output vs quartiles of the mean
+of the other two channels (gem0 -> gx0):
+
+| fixed value | R output medians (quartiles 1..4) | spread |
+|---|---|---|
+| R=48  | 70.0  62.0  56.0  50.0 | 20 |
+| R=64  | 133.0 123.0 105.0 99.0 | 34 |
+| R=80  | 158.0 136.0 131.0 129.0 | 29 |
+| R=96  | 169.0 151.0 151.0 150.0 | 19 |
+| R=112 | 171.0 164.0 166.0 168.0 | 7 |
+| R=128 | 181.0 178.0 180.0 182.0 | 4 |
+
+* G: spread 0-3 at every bin (48..176) - G_out IS f(G_in) alone.
+* B: spread up to 9 at B=48, 6-8 at 64..112, 1-2 from 144 on - mild mixing at
+  the dark end.
+* Residual correlations (res = out - f(in)): R vs G -0.240, R vs B -0.243
+  (own channel 0.004); G vs R -0.026, G vs B +0.031; B vs R -0.097.
+* Linear regression RMSE for R: own channel only 20.22; R,G,B linear 16.76;
+  R,G,B + squares 11.62 (better than the 15.11 LUT) - the R output is a
+  nonlinear function of all three inputs.
+* Residual vs 31x31 local mean: R residual correlates with local mean G
+  (-0.256) and B (-0.281), not with local mean R (-0.049).  So it is both a
+  pixel-level colour mix and a neighbourhood effect ("localcolor" is in the
+  DLL's stage-4 string: "Apply ROC then Build and Apply Localcolor and Hist
+  leveling LUTs").
+
+Conclusion: not a per-channel f(val) for R.  G passes a per-channel test;
+B is per-channel except at low values.
+
+### (c) Closed forms against the measured curves (RMSE in 8-bit counts)
+
+In-sample over the full crop (models fitted by minimum MSE over the joint
+256x256 histogram):
+
+| model | R | G | B |
+|---|---|---|---|
+| identity | 55.21 | 17.42 | 11.38 |
+| grey-world gain | 20.64 (x1.571) | 13.45 (x1.089) | 10.58 (x1.059) |
+| least-squares gain | 20.62 (x1.556) | 13.45 (x1.087) | 10.54 (x1.052) |
+| linear a*v+b | 20.15 (1.377, 17.1) | 13.43 (1.071, 2.2) | 10.30 (1.009, 6.0) |
+| gamma only | 22.40 (g 0.57) | 13.57 (0.876) | 9.90 (0.91) |
+| levels (lo,hi) | 20.62 (0,164) | 13.45 (0,234) | 10.54 (0,242) |
+| **levels+gamma** | **19.57 (6,172,0.85)** | **12.69 (8,240,0.90)** | **9.69 (6,250,0.90)** |
+| histogram match (CDF) | 15.41 | 8.66 | 7.52 |
+| conditional-median LUT | 15.11 | 8.54 | 7.42 |
+| repeat baseline LUT | 5.47 | 4.56 | 4.80 |
+
+Held out (fit rows 0:1000, test rows 1000:2000):
+
+| model | R | G | B |
+|---|---|---|---|
+| LUT | 13.84 | 7.81 | 6.64 |
+| histogram match | 14.87 | 8.01 | 6.82 |
+| levels+gamma | 14.47 (38,240,0.40) | 10.05 (40,254,0.60) | 8.44 (24,254,0.75) |
+| linear | 19.48 | 12.22 | 9.94 |
+| gamma | 21.69 | 11.65 | 9.54 |
+| identity | 54.13 | 16.01 | 11.38 |
+
+* Closest simple closed form: **per-channel levels+gamma** (black/white clip +
+  power): R lo 6/hi 172/g 0.85 (held-out 38/240/0.40 - the 3-parameter family
+  is degenerate), G 8/240/0.90, B 6/250/0.90.  It is still 30-50 % worse than
+  the empirical LUT (R 19.6 vs 15.1 in-sample).
+* Histogram matching lands almost on the LUT (15.41 vs 15.11 R; LUTs differ
+  by mean 6.1 counts, max 17 at v=166) - i.e. the R distribution is roughly a
+  re-equalisation of gem0's, but the pixel residual stays at 15 counts, so
+  the scatter is not a histogram-shape issue.
+* R CDF percentiles gem0 -> gx0: p05 46->49, p25 70->122, p50 89->147,
+  p75 106->165, p95 130->190, p99 150->207.  G: 47->33, 75->91, 119->139,
+  159->171, 193->200.  B: 47->40, 77->90, 126->139, 163->170, 194->194.
+* Grey-world (scale so channel means match) is far off: R x1.571 gives RMSE
+  20.6, no better than a plain linear stretch.
+
+### What the pair actually shows (tentative)
+
+gem0 -> gx0 is a strong tone/colour transform that is mostly in the red
+channel (R mean 88 -> 139, R std 25.6 -> 40.4) with G,B only mildly changed:
+R gets a hard toe (32->5), a steep mid lift (64->115) and a compressed top;
+G and B get a mild lift and a small S.  It is not per-channel for R (it
+depends on G,B and on the neighbourhood), not level/gamma/grey-world, and the
+distribution is close to a CDF re-equalisation.  That is consistent with the
+DLL stage-4 string (ROC + Localcolor + hist leveling), but **gem0 is the only
+file in the ROC-0 state and the state of its "repeat" gem0b is indistinguishable
+from gx0**, so this is still one uncontrolled point, not a ROC curve.
+
+### Still needed
+
+A controlled pair: PP=1 asserted by `utils.exe q` readback (and the palette
+expanded, see run 3d), ROC moved to 0, one scan, then a same-settings repeat
+scan as the control.  The hash check is only a smoke test: a new scan will
+differ from gx0 by noise anyway; the real test is the level signature
+(R mean ~90 vs ~139 and the LUT shape above).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -516,3 +704,10 @@ Continuing run 3b with Ultron's two levers (keyboard on trackbar 1070, edit box
 * Is the knob an 8-bit "ROC strength" 0-5 like GEM (the UI shows a slider)?
 * Does ROC depend on the measured film dye curves (host colour tables) or
   on per-image statistics?
+* What settings was gem0 actually scanned at (the "first accidental
+  setting")? Its repeat gem0b matches gx0, so gem0b almost certainly had
+  ROC 5 like the rest of the ladder.  Without a controlled ROC-0 scan the
+  gem0 -> gx0 mapping is one uncontrolled point.
+* Does the R-channel mixing (out_R depends on G,B at fixed R) come from the
+  "Localcolor" step in the DLL stage-4 string?  Test against the DLL once a
+  controlled pair exists.
