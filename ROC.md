@@ -15,9 +15,10 @@ note, 2026-12-2x) - remember that when capturing reference pairs.
 
 ## What is known (from the GEM work)
 
-* `DRAGNKL1.dll` exports `SetROCAdjustment @ 0x1000daf0`; it just stores its
-  argument to `_DAT_1032ae44`, and nothing in the DLL reads that address.
-  So the exported setter is a stub in this build (or ROC is driven elsewhere).
+* `DRAGNKL1.dll` exports `SetROCAdjustment @ 0x1000daf0`; it stores its
+  argument to `_DAT_1032ae44`.  (Earlier note said nothing read it; that was
+  wrong - see "The ROC code found" below: it is the scale factor applied to
+  the fade-correction colour-leakage coefficients.)
 * The DLL nonetheless carries a **stage 4 instruction program** whose string
   is `Apply ROC then Build and Apply Localcolor and Hist leveling LUTs`
   (opcode block at `0x10068ee8`, 11+ instructions, mode word `param_2[4]=0xb`;
@@ -144,8 +145,11 @@ that point.
   0x11c, `[2]=1`, `[3]=0x10`, two callbacks `FUN_10018390`/`FUN_10018990`,
   coordinates) plus a small 12-word block; the DLL's `FUN_10001bd0` (virtual
   init) consumes it.  No ROC level field is visible in that call site.
-- `_DAT_1032ae44` is written in two places only (`= 0` in `ClearNormalizeStatistics @ 0x1000d760`
-  and `= param_1` in `SetROCAdjustment`) and **read nowhere**.
+- `_DAT_1032ae44` is written in two places (`= 0` in the clear function around
+  `0x1000d760` and `= param_1` in `SetROCAdjustment`) and - **corrected
+  2026-12-29** - is READ: `FUN_10016830`, `FUN_10016a30` and `FUN_10016e20`
+  read `*(float *)(param_4 + 0x24)` with `param_4 = &DAT_1032ae20`
+  (= `0x1032ae44`).  See "The ROC code found" below.
 - The UI application (`Nikon Scan 4.exe`) is not in the partial 4.0.3
   extraction (`roc-re/win403/extracted` has 27 files: data1/2.cab only) and
   was not decompiled; the TWAIN source is the only Windows host we have.
@@ -679,6 +683,15 @@ Held out (fit rows 0:1000, test rows 1000:2000):
 
 ### What the pair actually shows (tentative)
 
+**Labelling and status (2026-12-29):** GEM_RESULTS.md line 25 records
+`gem0.tif - ROC 0, GEM 0 (the first accidental setting; not part of the clean
+ladder)` and LAB_RESULTS.md line 32 `gem_pairs/gem0..gem4.tif (first pass,
+ROC 0)`.  So gem0 is the recorded ROC 0.  Until a controlled scan exists,
+treat **gem0 -> gx0 as the provisional ROC 0 -> ROC 5 oracle**: the effect is
+3x the repeat noise floor, channel-structured (R mixes with G,B), and is
+exactly the faded-film red lift ROC is for.  The label is inferred from the
+session, not oscilloscope-verified, so it is one uncontrolled point.
+
 gem0 -> gx0 is a strong tone/colour transform that is mostly in the red
 channel (R mean 88 -> 139, R std 25.6 -> 40.4) with G,B only mildly changed:
 R gets a hard toe (32->5), a steep mid lift (64->115) and a compressed top;
@@ -697,6 +710,121 @@ scan as the control.  The hash check is only a smoke test: a new scan will
 differ from gx0 by noise anyway; the real test is the level signature
 (R mean ~90 vs ~139 and the LUT shape above).
 
+## The ROC code found - 2026-12-29 00:22-00:30 AEDT (DRAGNKL1.dll, decomp only)
+
+Ultron's correction was right: the fade-correction label IS the ROC code, and
+`SetROCAdjustment`'s value IS read.  Everything below is from
+`gem-re/tools/decomp_dragnkl1.c` (line numbers there).
+
+### Where the label sits (a small correction to the earlier note)
+
+`GetDRAGProcessInstructions` case 0 (the measure stage, 7 records of 0xd4
+bytes) builds, in order:
+
+| rec | opcode | label |
+|---:|---:|---|
+| 0 | 0 | Measure Grain Strength vs Density... |
+| 1 | 1 | Track Max 3x3 Freq vs Mag weighted... |
+| 2 | 2 | Measure 3x3 Freq vs Mag weighted... |
+| 3 | 3 | Track Max 3x3 Freq vs Mag... |
+| 4 | 4 | Measure 3x3 Freq vs Mag...   (DRAGCore case 4, whose last call is `FUN_100184c0`) |
+| **5** | **5** | **Determine Fade Correction Color Leakage values** (`0x10069050`) |
+| 6 | 6 | Create normalized, downsized, median filtered image... |
+
+So the fade label is record **5** (opcode 5, `DRAGCore` case `'\x05'`), not
+record 4; `FUN_100184c0` is the last call of case 4.  But both sit in the same
+measure stage, and the fade block's output is consumed by the ROC stage:
+
+### The measurement (DRAGCore case 5 -> A1)
+
+`FUN_100192f0(measured_stats, ctx, &DAT_1032ae20)` (line 18447) writes **six
+cross-channel "leakage" coefficients** into the context block `ctx` at
+`+0x64..+0x78`:
+
+```
+ctx+0x64 = (l3[0]/(l3[0]+l3[1])) * K1 * l3[0]     ctx+0x70 = (l3[1]/(l3[0]+l3[1])) * K2 * l3[0]
+ctx+0x68 = (l3[2]/(l3[2]+l3[0])) * K3 * l3[1]     ctx+0x74 = (l3[0]/(l3[2]+l3[0])) * K4 * l3[1]
+ctx+0x6c = (l3[1]/(l3[2]+l3[1])) * K5 * l3[2]     ctx+0x78 = (l3[2]/(l3[2]+l3[1])) * K6 * l3[2]
+```
+
+with `l3[0..2]` = three per-channel ratios measured over the image (a
+mean/level pair taken from the block at `DAT_10079390`), `K1..K6` the
+constants at `0x10069aa8/ab4/aac/ab8/ab0/abc`, and a per-mode scaling picked
+from the two 3-entry tables at `0x10328460`/`0x10328560`.
+
+### The correction (mode 0xb stage -> the pixel maths)
+
+`DRAGCore` case `0x0b` (the "Apply ROC then Build and Apply Localcolor and
+Hist leveling LUTs" stage) calls `FUN_10016830(buf, out, ctx, &DAT_1032ae20, first)`
+for every row (line 11571) and `FUN_10016e20` for the setup (line 11544).
+Both do the same thing:
+
+```
+k_i   = ctx[0x64+i] * *(float *)(param_4 + 0x24)      param_4 = &DAT_1032ae20 -> 0x1032ae44
+outR  = (xR - k_a*xB - k_b*xG) / sqrt(1 - k_a^2 - k_b^2)
+outG  = (xG - k_c*xR - k_d*xB) / sqrt(1 - k_c^2 - k_d^2)
+outB  = (xB - k_e*xG - k_f*xR) / sqrt(1 - k_e^2 - k_f^2)
+```
+
+acting on the VST-domain samples (the lookups through `ctx+0x2940/44/48`, the
+per-channel LUTs `FUN_100184c0` fills).  `FUN_10016a30` is the same formula
+for one channel at a time (its `param_5` = 0/1/2 picks the channel), used by
+other modes.
+
+`*(float *)(param_4 + 0x24)` IS `_DAT_1032ae44` = the argument of the exported
+**`SetROCAdjustment`**.  Earlier "read nowhere" was wrong: it is the gain
+applied to all six leakage coefficients - the ROC strength:
+
+* ROC 0 -> gain 0 -> all coefficients 0 -> sqrt(1) = 1 -> out = x (no fade
+  correction);
+* ROC 5 / 10 -> gain > 0 -> the unmixing is switched on with that strength.
+
+That matches the measured gem0 -> gx0 behaviour exactly in kind: the R output
+is a positive multiple of R *minus* terms in G and B, which is what the host
+analysis found (R mixed with G and B at fixed R; residual correlations -0.24
+with each; a neighbourhood term on top from the Localcolor/hist LUT steps
+that follow in the same stage).
+
+### What this means for the port
+
+`SetROCAdjustment(v)` gives a one-argument lever that can be driven from the
+Wine harness; what numeric value Nikon Scan passes for slider 0..10 is not
+yet known (the host decompile has no call to `SetROCAdjustment` by name, so
+it may go through the export table or `DRAGSetFloatParameter` - to check).
+Next test: call `SetROCAdjustment(x)` under Wine, run mode 0xb on a gem0
+crop, and fit `x` against the measured gem0 -> gx0 transfer.
+
+## Capture run 3e - 2026-12-29 00:24-00:30 AEDT: the .set lever tried, no file yet
+
+Idea (Ultron): if the ROC value is stored in a .set file, the slider can be
+bypassed entirely - write the .set and Settings > Load.
+
+What happened (VNC on 127.0.0.1:5900, Nikon Scan open, document gx0):
+
+* `utils.exe q` readback before anything: `SUM ICE=0 PP=0 DEE=0 ROCc=0 GEMc=0
+  pROC=5 pGEM=0 eROC=5 eGEM=0` - palette at the running defaults, PP=0.
+* Alt+S opens the **Settings** menu (drop-down at the left edge of the 800x600
+  screen).  Entries include Save Settings..., Set User Settings..., Export
+  Settings..., Import Settings..., Delete Settings... (manual p. "The Settings
+  Menu": .set files come from Export Settings...).
+* Pressing `e` with the menu open opens a Windows **Save** dialog (File name /
+  Files of type).  Typed `set_a.set` (after Alt+N and Ctrl+A) and pressed
+  Enter twice: the dialog closed, **but no file appeared**: `dir
+  C:\Users\dylan\Desktop\*.set` -> not found and `dir /s /b C:\*.set`
+  -> nothing on the whole C: drive.  So either the dialog was the in-app
+  "Save Settings..." (a named settings entry, not a file) or the file name
+  box never received the text (the dialog title could not be read reliably
+  from the 800x600 capture).
+* Side effect: one guest PowerShell/network probe brought up the Windows
+  network-diagnostic Internet Explorer window ("cannot display the webpage")
+  - the same popup that covered the palette in 3d; closed with Esc.
+* State left: VM still running, cmd console in front, Nikon Scan behind with
+  document gx0, palette pROC=5, GEM 0, PP=0.  No new TIFF, no .set.
+
+Next for the .set lever: open Settings > Export Settings and drive the dialog
+with the File name box confirmed (click it, read it back), or use the
+menu arrow keys (Down to the Export item, Enter) instead of the accelerator.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -710,4 +838,12 @@ differ from gx0 by noise anyway; the real test is the level signature
   gem0 -> gx0 mapping is one uncontrolled point.
 * Does the R-channel mixing (out_R depends on G,B at fixed R) come from the
   "Localcolor" step in the DLL stage-4 string?  Test against the DLL once a
-  controlled pair exists.
+  controlled pair exists.  **Partly answered 2026-12-29:** the mixing is the
+  fade-correction unmix (FUN_10016830/10016e20, mode 0xb stage) scaled by
+  SetROCAdjustment; the remaining neighbourhood term is the Localcolor/hist
+  LUT steps that follow.
+* What numeric value does Nikon Scan pass to SetROCAdjustment for slider
+  0..10?  Not in the host decompile by name; check the export table /
+  DRAGSetFloatParameter path, or fit it against gem0 -> gx0 under Wine.
+* Is the ROC value stored in a exported .set file (Settings > Export
+  Settings...)?  Export attempt 3e produced no file yet.
