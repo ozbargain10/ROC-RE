@@ -8,7 +8,7 @@
 import numpy as np
 import importlib.util
 
-DRAG = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+DRAG = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
 
 
 def mod(name, path):
@@ -18,8 +18,8 @@ def mod(name, path):
     return m
 
 
-m17 = mod('m17', '/home/dylan/AIWorkspace/roc-re/analysis/17_f17140_model.py')
-m19 = mod('m19', '/home/dylan/AIWorkspace/roc-re/analysis/19_build_lut.py')
+m17 = mod('m17', '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis/17_f17140_model.py')
+m19 = mod('m19', '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis/19_build_lut.py')
 
 # ctx from the p119m6.log
 CTX40, CTX44, CTX48 = 24423.748, 60236.082, 409.741943

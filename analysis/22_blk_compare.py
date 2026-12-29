@@ -18,7 +18,7 @@ compare with the dumped out_block (round and unrounded).
 import re
 import numpy as np
 
-UP = '/home/dylan/AIWorkspace/gem-re/up/'
+UP = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
 NSAMP = 229
 
 

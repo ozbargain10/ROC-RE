@@ -1,5 +1,5 @@
 import numpy as np
-U = '/home/dylan/AIWorkspace/gem-re/up/'
+U = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
 raw = np.fromfile(U + 'dbg17_ref.bin', dtype='<f4')
 print('floats', raw.size)
 # hypothesis A (what the dump assumed): 3 planes of 556 rows x 352 packed

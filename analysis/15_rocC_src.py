@@ -9,8 +9,8 @@ import numpy as np
 from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
-ROCP = '/home/dylan/AIWorkspace/roc-re/captures/rocpair/'
-DRAG = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+ROCP = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/captures/rocpair/'
+DRAG = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
 X0, Y0, W, H = 252, 350, 1456, 2272
 
 

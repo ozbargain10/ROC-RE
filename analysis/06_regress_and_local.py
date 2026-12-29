@@ -2,7 +2,7 @@ import sys; sys.path.insert(0,'/tmp/np')
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-G='/home/dylan/AIWorkspace/gem-re/gem_pairs/'
+G='/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/gem_pairs/'
 def load(n): return np.asarray(Image.open(G+n+'.tif'))
 A={n:load(n) for n in ['gem0','gem0b','gx0','rep1_gem1','rep2_gem1']}
 R0,R1,C0,C1=1000,3000,1000,3000

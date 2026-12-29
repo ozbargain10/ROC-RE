@@ -7,7 +7,7 @@ Host-only (2026-12-29 15:40+ AEDT).  Companion to 23_ref_test.py.
 import numpy as np
 from PIL import Image
 
-LIVE = '/home/dylan/AIWorkspace/roc-re/live24/'
+LIVE = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live24/'
 CH = ['red', 'green', 'blue']
 
 

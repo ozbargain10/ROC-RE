@@ -63,7 +63,7 @@ def build_inlut(noise, ctx40, ctx44, ctx48, f9=1.0):
 
 
 if __name__ == '__main__':
-    drag = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+    drag = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
     noise = np.fromfile(drag + 'noisetab2.bin', dtype='<f4').reshape(3, 256)
     ctx40, ctx44, ctx48 = 54217.2969, 54416.3672, 5779.38281
     lut, tail = build_inlut(noise, ctx40, ctx44, ctx48, 1.0)

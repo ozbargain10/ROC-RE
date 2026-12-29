@@ -19,8 +19,8 @@ from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 
-LIVE = '/home/dylan/AIWorkspace/roc-re/live23/'
-ROC = '/home/dylan/AIWorkspace/roc-re/captures/rocpair/rocD.tif'
+LIVE = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live23/'
+ROC = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/captures/rocpair/rocD.tif'
 X0, Y0, W, H = 252, 350, 1456, 2272
 
 # from dbg22_sum.txt (the LEV hit of the same scan)
@@ -95,7 +95,7 @@ def build_inlut_x87(noise, f9_ints, ctx40, ctx44, ctx48, ctx2c):
 def main():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        'm17', '/home/dylan/AIWorkspace/roc-re/analysis/17_f17140_model.py')
+        'm17', '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis/17_f17140_model.py')
     m17 = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m17)
 

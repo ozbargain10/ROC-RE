@@ -33,7 +33,7 @@ Usage: 20_level_model.py    (reads the p119 probe118 dumps in drag/)
 """
 import numpy as np
 
-DRAG = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+DRAG = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
 W_INV = 256.0
 
 

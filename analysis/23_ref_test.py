@@ -15,7 +15,7 @@ and with the image transposed too.
 import numpy as np
 from PIL import Image
 
-LIVE = '/home/dylan/AIWorkspace/roc-re/live24/'
+LIVE = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live24/'
 CH = ['red', 'green', 'blue']
 
 

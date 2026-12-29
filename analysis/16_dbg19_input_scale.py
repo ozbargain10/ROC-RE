@@ -17,9 +17,9 @@ import numpy as np
 from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
-UP = '/home/dylan/AIWorkspace/gem-re/up/'
-DRAG = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
-ROC = '/home/dylan/AIWorkspace/roc-re/captures/rocpair/'
+UP = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
+DRAG = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
+ROC = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/captures/rocpair/'
 X0, Y0, W, H = 252, 350, 1456, 2272
 
 K18 = np.array([0.0734549463, 0.071231693, 0.0690571517, 0.101208404, 0.0468208231, 0.0762513131])  # dbg18 (rocC scan)

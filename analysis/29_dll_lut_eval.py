@@ -11,11 +11,11 @@ import json
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, '/home/dylan/AIWorkspace/roc-re/analysis')
+sys.path.insert(0, '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis')
 import dll_measure as dm
 
 Image.MAX_IMAGE_PIXELS = None
-UP = '/home/dylan/AIWorkspace/gem-re/up/'
+UP = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
 CROPS = {'g0': [(600, 600), (1400, 1600), (2200, 2400)],
          'f1': [(500, 500), (2000, 1500), (1400, 3800), (2600, 2200)]}
 

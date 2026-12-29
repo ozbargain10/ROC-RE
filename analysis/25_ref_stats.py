@@ -1,7 +1,7 @@
 import numpy as np
 
-ref = np.fromfile('/home/dylan/AIWorkspace/roc-re/live24/dbg24_ref.bin', dtype='<f4').reshape(3, 556, 354)
-inlut = np.fromfile('/home/dylan/AIWorkspace/roc-re/live24/dbg23_inlut.bin', dtype='<f4').reshape(3, 65536)
+ref = np.fromfile('/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live24/dbg24_ref.bin', dtype='<f4').reshape(3, 556, 354)
+inlut = np.fromfile('/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live24/dbg23_inlut.bin', dtype='<f4').reshape(3, 65536)
 full = {c: np.load('/tmp/nk_full_%s.npy' % c) for c in ('red', 'green', 'blue')}
 names = ['red', 'green', 'blue']
 for i in range(3):

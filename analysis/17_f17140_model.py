@@ -184,7 +184,7 @@ def noise_table(n2d):
 
 
 if __name__ == '__main__':
-    drag = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+    drag = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
     n2df = sys.argv[1] if len(sys.argv) > 1 else drag + 'n2d_measure.bin'
     reff = sys.argv[2] if len(sys.argv) > 2 else drag + 'noisetab2.bin'
     n2d = np.fromfile(n2df, dtype='<f4').reshape(3, 256, 256)

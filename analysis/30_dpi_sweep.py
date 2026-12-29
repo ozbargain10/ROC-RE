@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-LIVE = '/home/dylan/AIWorkspace/roc-re/live24/'
+LIVE = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/live24/'
 FRAME = (42, 0, 6001, 3946)
 CH = ['red', 'green', 'blue']
 DPIS = list(range(330, 405, 5))
@@ -73,7 +73,7 @@ def pearson(x, y):
 def vst_planes(outdir, d):
     """Per-scan VST transforms (the DLL noise-table inlut, f9^2 = 1)."""
     import sys
-    sys.path.insert(0, '/home/dylan/AIWorkspace/nkscan-film')
+    sys.path.insert(0, '/home/dylan/AIWorkspace/PROJECTS/Coolscan/nkscan-film')
     from nkfilm import dllmeasure as dm
     chans = [np.load(os.path.join(outdir, 'scan_%03d_%s.npy' % (d, c)))
              for c in CH]

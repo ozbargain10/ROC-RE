@@ -1,5 +1,5 @@
 import numpy as np
-U = '/home/dylan/AIWorkspace/gem-re/up/'
+U = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
 raw = np.fromfile(U + 'dbg17_ref.bin', dtype='<f4')
 best = []
 for S in range(330, 400):

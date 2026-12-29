@@ -1,5 +1,5 @@
 import numpy as np, importlib.util
-spec = importlib.util.spec_from_file_location('m', '/home/dylan/AIWorkspace/roc-re/analysis/23_ref_test.py')
+spec = importlib.util.spec_from_file_location('m', '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis/23_ref_test.py')
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 # Sanity: template taken from the scan itself must give r ~ 1 at its own offset.

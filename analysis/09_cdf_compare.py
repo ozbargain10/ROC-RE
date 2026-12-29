@@ -2,7 +2,7 @@ import sys; sys.path.insert(0,'/tmp/np')
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-G='/home/dylan/AIWorkspace/gem-re/gem_pairs/'
+G='/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/gem_pairs/'
 A={n:np.asarray(Image.open(G+n+'.tif')) for n in ['gem0','gx0']}
 R0,R1,C0,C1=1000,3000,1000,3000
 # use the integer-aligned crop for CDF/LUT comparison: shift gem0 content (-1,+5) => sample rows R0+1, cols C0-5

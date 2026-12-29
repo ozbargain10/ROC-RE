@@ -1,6 +1,6 @@
 import numpy as np
-D = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
-U = '/home/dylan/AIWorkspace/gem-re/up/'
+D = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
+U = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
 H = np.fromfile(D + 'p114m6_lvllut.bin', dtype='<f4').reshape(3, 65536).astype(np.float64)
 L = np.fromfile(U + 'dbg17_levellut.bin', dtype='<f4').reshape(3, 65536).astype(np.float64)
 for c in range(3):

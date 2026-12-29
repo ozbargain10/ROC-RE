@@ -104,7 +104,7 @@ def record(G, valid, masks):
 
 
 def main():
-    DRAG = '/home/dylan/AIWorkspace/gem-re/wine32/drive_c/drag/'
+    DRAG = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/'
     W, H = 1469, 2275
     nbx, nby = W // 16, H // 16          # 91 x 142
     nb = nbx * nby

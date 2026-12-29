@@ -152,7 +152,7 @@ def noise_table(stat):
     """FUN_10017140 (transcription verified bit-exact; see 17_f17140_model.py)."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        'm17', '/home/dylan/AIWorkspace/roc-re/analysis/17_f17140_model.py')
+        'm17', '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/analysis/17_f17140_model.py')
     m17 = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m17)
     return m17.noise_table(stat)

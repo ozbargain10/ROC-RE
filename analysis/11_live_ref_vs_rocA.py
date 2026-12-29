@@ -1,8 +1,8 @@
 import numpy as np
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
-U = '/home/dylan/AIWorkspace/gem-re/up/'
-R = '/home/dylan/AIWorkspace/roc-re/captures/rocpair/'
+U = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/up/'
+R = '/home/dylan/AIWorkspace/PROJECTS/Coolscan/roc-re/captures/rocpair/'
 live = np.fromfile(U + 'dbg17_ref.bin', dtype='<f4')
 arr = np.zeros(3 * 354 * 556, dtype=np.float32)
 arr[:live.size] = live

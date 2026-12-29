@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,'/tmp/np')
 import numpy as np
 from PIL import Image
-G='/home/dylan/AIWorkspace/gem-re/gem_pairs/'
+G='/home/dylan/AIWorkspace/PROJECTS/Coolscan/gem-re/gem_pairs/'
 names=['gem0','gem0b','gem1','gem2','gem3','gem4','gx0','gx1','gx2','gx3','gx4','rep1_gem1','rep2_gem1']
 R0,R1,C0,C1=1000,3000,1000,3000
 for n in names:
