@@ -1,0 +1,763 @@
+=== attachdbg24 ===
+found pid=2344 exe=Nikon Scan.exe base=02bd0000 module=C:\Windows\TWAIN_32\Nikon\Nikon Scan 4.0\DRAGNKL1.dll
+pid=2344 base=02bd0000 maxhits=4000
+main ctx = 02efb360
+  bp armed: BLD @02be6230 (orig 83)
+  bp armed: LEV @02be56a0 (orig 8b)
+  bp armed: UNMIX @02be6830 (orig 8b)
+  bp armed: MEAS @02be7140 (orig 55)
+  bp armed: INLUT @02be83a0 (orig 83)
+MEAS hit 1 at 02be7140
+MEAS: stk[0]=02bde826 stk[1]=02efb360
+stat posted
+  POST /dbg23_stat.txt (258 bytes) -> 200 (try 1)
+  POST /dbg23_stat.bin (786432 bytes) -> 200 (try 1)
+  POST /dbg23_ctxhead.bin (256 bytes) -> 200 (try 1)
+  POST /dbg23_meas.txt (571 bytes) -> 200 (try 1)
+  bp armed: RET_meas @02bde826 (orig 83)
+RET hit at 02bde826 kind=0
+  POST /dbg23_noise.bin (3072 bytes) -> 200 (try 1)
+  POST /dbg23_noise.txt (2918 bytes) -> 200 (try 1)
+INLUT hit 1 at 02be83a0
+INLUT: stk[0]=02bdea93 stk[1]=02efb360
+  bp armed: RET_inlut @02bdea93 (orig 83)
+RET hit at 02bdea93 kind=1
+  POST /dbg23_inlut.bin (786432 bytes) -> 200 (try 1)
+  POST /dbg23_inlut.txt (641 bytes) -> 200 (try 1)
+BLD hit 1 a1=0d2a0020 ctx=02efb360 a3=02efae20 a4=0
+  POST /dbg24_ref.txt (225 bytes) -> 200 (try 1)
+  POST /dbg24_ref.bin (2361888 bytes) -> 200 (try 1)
+UNMIX hit 1 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=1
+  POST /dbg22_in.txt (464 bytes) -> 200 (try 1)
+  POST /dbg22_in0.bin (1536 bytes) -> 200 (try 1)
+inlut ptrs ctx+0x2940: 0cb10e90 0cb50e90 0cb90e90 have=1
+  POST /dbg22_inlut.txt (57 bytes) -> 200 (try 1)
+  POST /dbg22_inlut.bin (786432 bytes) -> 200 (try 1)
+live VST ch0: min=4.20042038 max=4.20042038 mean=4.20042038
+  POST /dbg22_vst.txt (60 bytes) -> 200 (try 1)
+live VST ch1: min=4.05518293 max=4.05518293 mean=4.05518293
+  POST /dbg22_vst.txt (60 bytes) -> 200 (try 1)
+live VST ch2: min=6.05470991 max=6.05470991 mean=6.05470991
+  POST /dbg22_vst.txt (60 bytes) -> 200 (try 1)
+  POST /dbg22_sum.txt (1694 bytes) -> 200 (try 1)
+  POST /dbg22_out.bin (3072 bytes) -> 200 (try 1)
+  POST /dbg22_levellut.bin (786432 bytes) -> 200 (try 1)
+  POST /dbg22_ctx.bin (512 bytes) -> 200 (try 1)
+=== attachdbg22 pid=2344 base=02bd0000
+LEV hit 1: FUN_100156a0 first!=0 buf(out_block)=02c4db10 ctx=02efb360
+out ch0 (256 f32): min=3.5456152 max=3.5456152 mean=3.5456152  first8: 3.5456152 3.5456152 3.5456152 3.5456152 3.5456152 3.5456152 3.5456152 3.5456152
+out ch1 (256 f32): min=3.26850295 max=3.26850295 mean=3.26850295  first8: 3.26850295 3.26850295 3.26850295 3.26850295 3.26850295 3.26850295 3.26850295 3.26850295
+out ch2 (256 f32): min=5.43887329 max=5.43887329 mean=5.43887329  first8: 5.43887329 5.43887329 5.43887329 5.43887329 5.43887329 5.43887329 5.43887329 5.43887329
+ctx=02efb360  ctx+4=65536 ctx+8=65535
+ctx+0x14=354 ctx+0x16=556 ctx+0x18=366 ctx+0x1a=568
+ctx+0x64..0x78 (six k): 0.0852155089 0.0719413385 0.0696569756 0.0920829624 0.054064028 0.0857776478
+ctx+0x7c..0x94: 1.56597936 1.29989481 2.67358017 4.103549 4.04196501 6.05024576 0
+mode word @base+32ae20 = 6 (0x6)
+gain @base+32ae44 = 1
+scaled k (base+7ee30..7ee44): 0.0852155089 0.0719413385 0.0696569756 0.0920829624 0.054064028 0.0857776478
+ramp ctx+0x2950 min[3]: 0.976237535 0.976237535 0.976237535
+ramp ctx+0x295c max[3]: 5.46772575 5.46772575 5.46772575
+ctx+0x2968..74: 0.976237535 0.976237535 0.976237535 5.46772575
+level LUT ptrs ctx+0x659c/65a0/65a4: 0c381088 0c302088 0c782280
+LUT R (65536 floats at 0c381088): [0]=0 [1]=0 [16]=0 [64]=0 [256]=0 [1024]=0 [4096]=0 [16384]=24039.9 [32768]=58625 [65535]=65535
+LUT G (65536 floats at 0c302088): [0]=568.765 [1]=571.549 [16]=613.305 [64]=746.927 [256]=1357.22 [1024]=3494.6 [4096]=11939.4 [16384]=36639.3 [32768]=64329.9 [65535]=65535
+LUT B (65536 floats at 0c782280): [0]=0 [1]=0 [16]=0 [64]=0 [256]=0 [1024]=0 [4096]=0 [16384]=0 [32768]=13160.1 [65535]=65298.8
+deliver rc=0 (0 = summary POST 200)
+UNMIX hit 2 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+UNMIX hit 3 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+UNMIX hit 4 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+UNMIX hit 5 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+UNMIX hit 6 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+UNMIX hit 7 in=02c4e718 out=02c4db10 ctx=02efb360 mb=02efae20 first=0
+sample in slot 0 (unmix hit 400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 0 (lev hit 400) buf=02c4db10 ret=02be0ffd
+sample in slot 1 (unmix hit 800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 1 (lev hit 800) buf=02c4db10 ret=02be0ffd
+sample in slot 2 (unmix hit 1200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 2 (lev hit 1200) buf=02c4db10 ret=02be0ffd
+sample in slot 3 (unmix hit 1600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 3 (lev hit 1600) buf=02c4db10 ret=02be0ffd
+sample in slot 4 (unmix hit 2000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 4 (lev hit 2000) buf=02c4db10 ret=02be0ffd
+sample in slot 5 (unmix hit 2400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 5 (lev hit 2400) buf=02c4db10 ret=02be0ffd
+sample in slot 6 (unmix hit 2800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 6 (lev hit 2800) buf=02c4db10 ret=02be0ffd
+sample in slot 7 (unmix hit 3200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 7 (lev hit 3200) buf=02c4db10 ret=02be0ffd
+sample in slot 8 (unmix hit 3600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 8 (lev hit 3600) buf=02c4db10 ret=02be0ffd
+sample in slot 9 (unmix hit 4000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 9 (lev hit 4000) buf=02c4db10 ret=02be0ffd
+sample in slot 10 (unmix hit 4400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 10 (lev hit 4400) buf=02c4db10 ret=02be0ffd
+sample in slot 11 (unmix hit 4800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 11 (lev hit 4800) buf=02c4db10 ret=02be0ffd
+sample in slot 12 (unmix hit 5200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 12 (lev hit 5200) buf=02c4db10 ret=02be0ffd
+sample in slot 13 (unmix hit 5600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 13 (lev hit 5600) buf=02c4db10 ret=02be0ffd
+sample in slot 14 (unmix hit 6000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 14 (lev hit 6000) buf=02c4db10 ret=02be0ffd
+sample in slot 15 (unmix hit 6400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 15 (lev hit 6400) buf=02c4db10 ret=02be0ffd
+sample in slot 16 (unmix hit 6800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 16 (lev hit 6800) buf=02c4db10 ret=02be0ffd
+sample in slot 17 (unmix hit 7200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 17 (lev hit 7200) buf=02c4db10 ret=02be0ffd
+sample in slot 18 (unmix hit 7600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 18 (lev hit 7600) buf=02c4db10 ret=02be0ffd
+sample in slot 19 (unmix hit 8000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 19 (lev hit 8000) buf=02c4db10 ret=02be0ffd
+sample in slot 20 (unmix hit 8400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 20 (lev hit 8400) buf=02c4db10 ret=02be0ffd
+sample in slot 21 (unmix hit 8800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 21 (lev hit 8800) buf=02c4db10 ret=02be0ffd
+sample in slot 22 (unmix hit 9200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 22 (lev hit 9200) buf=02c4db10 ret=02be0ffd
+sample in slot 23 (unmix hit 9600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 23 (lev hit 9600) buf=02c4db10 ret=02be0ffd
+sample in slot 24 (unmix hit 10000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 24 (lev hit 10000) buf=02c4db10 ret=02be0ffd
+sample in slot 25 (unmix hit 10400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 25 (lev hit 10400) buf=02c4db10 ret=02be0ffd
+sample in slot 26 (unmix hit 10800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 26 (lev hit 10800) buf=02c4db10 ret=02be0ffd
+sample in slot 27 (unmix hit 11200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 27 (lev hit 11200) buf=02c4db10 ret=02be0ffd
+sample in slot 28 (unmix hit 11600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 28 (lev hit 11600) buf=02c4db10 ret=02be0ffd
+sample in slot 29 (unmix hit 12000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 29 (lev hit 12000) buf=02c4db10 ret=02be0ffd
+sample in slot 30 (unmix hit 12400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 30 (lev hit 12400) buf=02c4db10 ret=02be0ffd
+sample in slot 31 (unmix hit 12800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 31 (lev hit 12800) buf=02c4db10 ret=02be0ffd
+sample in slot 32 (unmix hit 13200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 32 (lev hit 13200) buf=02c4db10 ret=02be0ffd
+sample in slot 33 (unmix hit 13600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 33 (lev hit 13600) buf=02c4db10 ret=02be0ffd
+sample in slot 34 (unmix hit 14000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 34 (lev hit 14000) buf=02c4db10 ret=02be0ffd
+sample in slot 35 (unmix hit 14400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 35 (lev hit 14400) buf=02c4db10 ret=02be0ffd
+sample in slot 36 (unmix hit 14800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 36 (lev hit 14800) buf=02c4db10 ret=02be0ffd
+sample in slot 37 (unmix hit 15200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 37 (lev hit 15200) buf=02c4db10 ret=02be0ffd
+sample in slot 38 (unmix hit 15600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 38 (lev hit 15600) buf=02c4db10 ret=02be0ffd
+sample in slot 39 (unmix hit 16000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 39 (lev hit 16000) buf=02c4db10 ret=02be0ffd
+sample in slot 40 (unmix hit 16400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 40 (lev hit 16400) buf=02c4db10 ret=02be0ffd
+sample in slot 41 (unmix hit 16800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 41 (lev hit 16800) buf=02c4db10 ret=02be0ffd
+sample in slot 42 (unmix hit 17200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 42 (lev hit 17200) buf=02c4db10 ret=02be0ffd
+sample in slot 43 (unmix hit 17600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 43 (lev hit 17600) buf=02c4db10 ret=02be0ffd
+sample in slot 44 (unmix hit 18000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 44 (lev hit 18000) buf=02c4db10 ret=02be0ffd
+sample in slot 45 (unmix hit 18400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 45 (lev hit 18400) buf=02c4db10 ret=02be0ffd
+sample in slot 46 (unmix hit 18800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 46 (lev hit 18800) buf=02c4db10 ret=02be0ffd
+sample in slot 47 (unmix hit 19200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 47 (lev hit 19200) buf=02c4db10 ret=02be0ffd
+sample in slot 48 (unmix hit 19600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 48 (lev hit 19600) buf=02c4db10 ret=02be0ffd
+sample in slot 49 (unmix hit 20000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 49 (lev hit 20000) buf=02c4db10 ret=02be0ffd
+sample in slot 50 (unmix hit 20400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 50 (lev hit 20400) buf=02c4db10 ret=02be0ffd
+sample in slot 51 (unmix hit 20800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 51 (lev hit 20800) buf=02c4db10 ret=02be0ffd
+sample in slot 52 (unmix hit 21200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 52 (lev hit 21200) buf=02c4db10 ret=02be0ffd
+sample in slot 53 (unmix hit 21600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 53 (lev hit 21600) buf=02c4db10 ret=02be0ffd
+sample in slot 54 (unmix hit 22000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 54 (lev hit 22000) buf=02c4db10 ret=02be0ffd
+sample in slot 55 (unmix hit 22400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 55 (lev hit 22400) buf=02c4db10 ret=02be0ffd
+sample in slot 56 (unmix hit 22800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 56 (lev hit 22800) buf=02c4db10 ret=02be0ffd
+sample in slot 57 (unmix hit 23200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 57 (lev hit 23200) buf=02c4db10 ret=02be0ffd
+sample in slot 58 (unmix hit 23600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 58 (lev hit 23600) buf=02c4db10 ret=02be0ffd
+sample in slot 59 (unmix hit 24000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 59 (lev hit 24000) buf=02c4db10 ret=02be0ffd
+sample in slot 60 (unmix hit 24400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 60 (lev hit 24400) buf=02c4db10 ret=02be0ffd
+sample in slot 61 (unmix hit 24800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 61 (lev hit 24800) buf=02c4db10 ret=02be0ffd
+sample in slot 62 (unmix hit 25200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 62 (lev hit 25200) buf=02c4db10 ret=02be0ffd
+sample in slot 63 (unmix hit 25600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 63 (lev hit 25600) buf=02c4db10 ret=02be0ffd
+sample in slot 64 (unmix hit 26000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 64 (lev hit 26000) buf=02c4db10 ret=02be0ffd
+sample in slot 65 (unmix hit 26400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 65 (lev hit 26400) buf=02c4db10 ret=02be0ffd
+sample in slot 66 (unmix hit 26800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 66 (lev hit 26800) buf=02c4db10 ret=02be0ffd
+sample in slot 67 (unmix hit 27200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 67 (lev hit 27200) buf=02c4db10 ret=02be0ffd
+sample in slot 68 (unmix hit 27600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 68 (lev hit 27600) buf=02c4db10 ret=02be0ffd
+sample in slot 69 (unmix hit 28000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 69 (lev hit 28000) buf=02c4db10 ret=02be0ffd
+sample in slot 70 (unmix hit 28400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 70 (lev hit 28400) buf=02c4db10 ret=02be0ffd
+sample in slot 71 (unmix hit 28800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 71 (lev hit 28800) buf=02c4db10 ret=02be0ffd
+sample in slot 72 (unmix hit 29200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 72 (lev hit 29200) buf=02c4db10 ret=02be0ffd
+sample in slot 73 (unmix hit 29600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 73 (lev hit 29600) buf=02c4db10 ret=02be0ffd
+sample in slot 74 (unmix hit 30000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 74 (lev hit 30000) buf=02c4db10 ret=02be0ffd
+sample in slot 75 (unmix hit 30400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 75 (lev hit 30400) buf=02c4db10 ret=02be0ffd
+sample in slot 76 (unmix hit 30800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 76 (lev hit 30800) buf=02c4db10 ret=02be0ffd
+sample in slot 77 (unmix hit 31200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 77 (lev hit 31200) buf=02c4db10 ret=02be0ffd
+sample in slot 78 (unmix hit 31600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 78 (lev hit 31600) buf=02c4db10 ret=02be0ffd
+sample in slot 79 (unmix hit 32000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 79 (lev hit 32000) buf=02c4db10 ret=02be0ffd
+sample in slot 80 (unmix hit 32400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 80 (lev hit 32400) buf=02c4db10 ret=02be0ffd
+sample in slot 81 (unmix hit 32800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 81 (lev hit 32800) buf=02c4db10 ret=02be0ffd
+sample in slot 82 (unmix hit 33200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 82 (lev hit 33200) buf=02c4db10 ret=02be0ffd
+sample in slot 83 (unmix hit 33600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 83 (lev hit 33600) buf=02c4db10 ret=02be0ffd
+sample in slot 84 (unmix hit 34000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 84 (lev hit 34000) buf=02c4db10 ret=02be0ffd
+sample in slot 85 (unmix hit 34400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 85 (lev hit 34400) buf=02c4db10 ret=02be0ffd
+sample in slot 86 (unmix hit 34800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 86 (lev hit 34800) buf=02c4db10 ret=02be0ffd
+sample in slot 87 (unmix hit 35200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 87 (lev hit 35200) buf=02c4db10 ret=02be0ffd
+sample in slot 88 (unmix hit 35600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 88 (lev hit 35600) buf=02c4db10 ret=02be0ffd
+sample in slot 89 (unmix hit 36000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 89 (lev hit 36000) buf=02c4db10 ret=02be0ffd
+sample in slot 90 (unmix hit 36400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 90 (lev hit 36400) buf=02c4db10 ret=02be0ffd
+sample in slot 91 (unmix hit 36800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 91 (lev hit 36800) buf=02c4db10 ret=02be0ffd
+sample in slot 92 (unmix hit 37200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 92 (lev hit 37200) buf=02c4db10 ret=02be0ffd
+sample in slot 93 (unmix hit 37600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 93 (lev hit 37600) buf=02c4db10 ret=02be0ffd
+sample in slot 94 (unmix hit 38000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 94 (lev hit 38000) buf=02c4db10 ret=02be0ffd
+sample in slot 95 (unmix hit 38400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 95 (lev hit 38400) buf=02c4db10 ret=02be0ffd
+sample in slot 96 (unmix hit 38800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 96 (lev hit 38800) buf=02c4db10 ret=02be0ffd
+sample in slot 97 (unmix hit 39200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 97 (lev hit 39200) buf=02c4db10 ret=02be0ffd
+sample in slot 98 (unmix hit 39600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 98 (lev hit 39600) buf=02c4db10 ret=02be0ffd
+sample in slot 99 (unmix hit 40000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 99 (lev hit 40000) buf=02c4db10 ret=02be0ffd
+sample in slot 100 (unmix hit 40400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 100 (lev hit 40400) buf=02c4db10 ret=02be0ffd
+sample in slot 101 (unmix hit 40800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 101 (lev hit 40800) buf=02c4db10 ret=02be0ffd
+sample in slot 102 (unmix hit 41200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 102 (lev hit 41200) buf=02c4db10 ret=02be0ffd
+sample in slot 103 (unmix hit 41600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 103 (lev hit 41600) buf=02c4db10 ret=02be0ffd
+sample in slot 104 (unmix hit 42000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 104 (lev hit 42000) buf=02c4db10 ret=02be0ffd
+sample in slot 105 (unmix hit 42400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 105 (lev hit 42400) buf=02c4db10 ret=02be0ffd
+sample in slot 106 (unmix hit 42800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 106 (lev hit 42800) buf=02c4db10 ret=02be0ffd
+sample in slot 107 (unmix hit 43200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 107 (lev hit 43200) buf=02c4db10 ret=02be0ffd
+sample in slot 108 (unmix hit 43600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 108 (lev hit 43600) buf=02c4db10 ret=02be0ffd
+sample in slot 109 (unmix hit 44000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 109 (lev hit 44000) buf=02c4db10 ret=02be0ffd
+sample in slot 110 (unmix hit 44400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 110 (lev hit 44400) buf=02c4db10 ret=02be0ffd
+sample in slot 111 (unmix hit 44800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 111 (lev hit 44800) buf=02c4db10 ret=02be0ffd
+sample in slot 112 (unmix hit 45200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 112 (lev hit 45200) buf=02c4db10 ret=02be0ffd
+sample in slot 113 (unmix hit 45600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 113 (lev hit 45600) buf=02c4db10 ret=02be0ffd
+sample in slot 114 (unmix hit 46000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 114 (lev hit 46000) buf=02c4db10 ret=02be0ffd
+sample in slot 115 (unmix hit 46400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 115 (lev hit 46400) buf=02c4db10 ret=02be0ffd
+sample in slot 116 (unmix hit 46800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 116 (lev hit 46800) buf=02c4db10 ret=02be0ffd
+sample in slot 117 (unmix hit 47200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 117 (lev hit 47200) buf=02c4db10 ret=02be0ffd
+sample in slot 118 (unmix hit 47600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 118 (lev hit 47600) buf=02c4db10 ret=02be0ffd
+sample in slot 119 (unmix hit 48000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 119 (lev hit 48000) buf=02c4db10 ret=02be0ffd
+sample in slot 120 (unmix hit 48400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 120 (lev hit 48400) buf=02c4db10 ret=02be0ffd
+sample in slot 121 (unmix hit 48800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 121 (lev hit 48800) buf=02c4db10 ret=02be0ffd
+sample in slot 122 (unmix hit 49200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 122 (lev hit 49200) buf=02c4db10 ret=02be0ffd
+sample in slot 123 (unmix hit 49600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 123 (lev hit 49600) buf=02c4db10 ret=02be0ffd
+sample in slot 124 (unmix hit 50000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 124 (lev hit 50000) buf=02c4db10 ret=02be0ffd
+sample in slot 125 (unmix hit 50400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 125 (lev hit 50400) buf=02c4db10 ret=02be0ffd
+sample in slot 126 (unmix hit 50800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 126 (lev hit 50800) buf=02c4db10 ret=02be0ffd
+sample in slot 127 (unmix hit 51200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 127 (lev hit 51200) buf=02c4db10 ret=02be0ffd
+sample in slot 128 (unmix hit 51600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 128 (lev hit 51600) buf=02c4db10 ret=02be0ffd
+sample in slot 129 (unmix hit 52000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 129 (lev hit 52000) buf=02c4db10 ret=02be0ffd
+sample in slot 130 (unmix hit 52400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 130 (lev hit 52400) buf=02c4db10 ret=02be0ffd
+sample in slot 131 (unmix hit 52800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 131 (lev hit 52800) buf=02c4db10 ret=02be0ffd
+sample in slot 132 (unmix hit 53200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 132 (lev hit 53200) buf=02c4db10 ret=02be0ffd
+sample in slot 133 (unmix hit 53600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 133 (lev hit 53600) buf=02c4db10 ret=02be0ffd
+sample in slot 134 (unmix hit 54000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 134 (lev hit 54000) buf=02c4db10 ret=02be0ffd
+sample in slot 135 (unmix hit 54400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 135 (lev hit 54400) buf=02c4db10 ret=02be0ffd
+sample in slot 136 (unmix hit 54800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 136 (lev hit 54800) buf=02c4db10 ret=02be0ffd
+sample in slot 137 (unmix hit 55200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 137 (lev hit 55200) buf=02c4db10 ret=02be0ffd
+sample in slot 138 (unmix hit 55600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 138 (lev hit 55600) buf=02c4db10 ret=02be0ffd
+sample in slot 139 (unmix hit 56000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 139 (lev hit 56000) buf=02c4db10 ret=02be0ffd
+sample in slot 140 (unmix hit 56400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 140 (lev hit 56400) buf=02c4db10 ret=02be0ffd
+sample in slot 141 (unmix hit 56800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 141 (lev hit 56800) buf=02c4db10 ret=02be0ffd
+sample in slot 142 (unmix hit 57200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 142 (lev hit 57200) buf=02c4db10 ret=02be0ffd
+sample in slot 143 (unmix hit 57600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 143 (lev hit 57600) buf=02c4db10 ret=02be0ffd
+sample in slot 144 (unmix hit 58000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 144 (lev hit 58000) buf=02c4db10 ret=02be0ffd
+sample in slot 145 (unmix hit 58400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 145 (lev hit 58400) buf=02c4db10 ret=02be0ffd
+sample in slot 146 (unmix hit 58800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 146 (lev hit 58800) buf=02c4db10 ret=02be0ffd
+sample in slot 147 (unmix hit 59200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 147 (lev hit 59200) buf=02c4db10 ret=02be0ffd
+sample in slot 148 (unmix hit 59600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 148 (lev hit 59600) buf=02c4db10 ret=02be0ffd
+sample in slot 149 (unmix hit 60000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 149 (lev hit 60000) buf=02c4db10 ret=02be0ffd
+sample in slot 150 (unmix hit 60400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 150 (lev hit 60400) buf=02c4db10 ret=02be0ffd
+sample in slot 151 (unmix hit 60800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 151 (lev hit 60800) buf=02c4db10 ret=02be0ffd
+sample in slot 152 (unmix hit 61200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 152 (lev hit 61200) buf=02c4db10 ret=02be0ffd
+sample in slot 153 (unmix hit 61600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 153 (lev hit 61600) buf=02c4db10 ret=02be0ffd
+sample in slot 154 (unmix hit 62000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 154 (lev hit 62000) buf=02c4db10 ret=02be0ffd
+sample in slot 155 (unmix hit 62400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 155 (lev hit 62400) buf=02c4db10 ret=02be0ffd
+sample in slot 156 (unmix hit 62800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 156 (lev hit 62800) buf=02c4db10 ret=02be0ffd
+sample in slot 157 (unmix hit 63200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 157 (lev hit 63200) buf=02c4db10 ret=02be0ffd
+sample in slot 158 (unmix hit 63600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 158 (lev hit 63600) buf=02c4db10 ret=02be0ffd
+sample in slot 159 (unmix hit 64000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 159 (lev hit 64000) buf=02c4db10 ret=02be0ffd
+sample in slot 160 (unmix hit 64400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 160 (lev hit 64400) buf=02c4db10 ret=02be0ffd
+sample in slot 161 (unmix hit 64800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 161 (lev hit 64800) buf=02c4db10 ret=02be0ffd
+sample in slot 162 (unmix hit 65200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 162 (lev hit 65200) buf=02c4db10 ret=02be0ffd
+sample in slot 163 (unmix hit 65600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 163 (lev hit 65600) buf=02c4db10 ret=02be0ffd
+sample in slot 164 (unmix hit 66000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 164 (lev hit 66000) buf=02c4db10 ret=02be0ffd
+sample in slot 165 (unmix hit 66400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 165 (lev hit 66400) buf=02c4db10 ret=02be0ffd
+sample in slot 166 (unmix hit 66800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 166 (lev hit 66800) buf=02c4db10 ret=02be0ffd
+sample in slot 167 (unmix hit 67200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 167 (lev hit 67200) buf=02c4db10 ret=02be0ffd
+sample in slot 168 (unmix hit 67600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 168 (lev hit 67600) buf=02c4db10 ret=02be0ffd
+sample in slot 169 (unmix hit 68000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 169 (lev hit 68000) buf=02c4db10 ret=02be0ffd
+sample in slot 170 (unmix hit 68400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 170 (lev hit 68400) buf=02c4db10 ret=02be0ffd
+sample in slot 171 (unmix hit 68800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 171 (lev hit 68800) buf=02c4db10 ret=02be0ffd
+sample in slot 172 (unmix hit 69200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 172 (lev hit 69200) buf=02c4db10 ret=02be0ffd
+sample in slot 173 (unmix hit 69600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 173 (lev hit 69600) buf=02c4db10 ret=02be0ffd
+sample in slot 174 (unmix hit 70000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 174 (lev hit 70000) buf=02c4db10 ret=02be0ffd
+sample in slot 175 (unmix hit 70400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 175 (lev hit 70400) buf=02c4db10 ret=02be0ffd
+sample in slot 176 (unmix hit 70800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 176 (lev hit 70800) buf=02c4db10 ret=02be0ffd
+sample in slot 177 (unmix hit 71200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 177 (lev hit 71200) buf=02c4db10 ret=02be0ffd
+sample in slot 178 (unmix hit 71600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 178 (lev hit 71600) buf=02c4db10 ret=02be0ffd
+sample in slot 179 (unmix hit 72000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 179 (lev hit 72000) buf=02c4db10 ret=02be0ffd
+sample in slot 180 (unmix hit 72400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 180 (lev hit 72400) buf=02c4db10 ret=02be0ffd
+sample in slot 181 (unmix hit 72800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 181 (lev hit 72800) buf=02c4db10 ret=02be0ffd
+sample in slot 182 (unmix hit 73200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 182 (lev hit 73200) buf=02c4db10 ret=02be0ffd
+sample in slot 183 (unmix hit 73600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 183 (lev hit 73600) buf=02c4db10 ret=02be0ffd
+sample in slot 184 (unmix hit 74000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 184 (lev hit 74000) buf=02c4db10 ret=02be0ffd
+sample in slot 185 (unmix hit 74400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 185 (lev hit 74400) buf=02c4db10 ret=02be0ffd
+sample in slot 186 (unmix hit 74800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 186 (lev hit 74800) buf=02c4db10 ret=02be0ffd
+sample in slot 187 (unmix hit 75200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 187 (lev hit 75200) buf=02c4db10 ret=02be0ffd
+sample in slot 188 (unmix hit 75600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 188 (lev hit 75600) buf=02c4db10 ret=02be0ffd
+sample in slot 189 (unmix hit 76000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 189 (lev hit 76000) buf=02c4db10 ret=02be0ffd
+sample in slot 190 (unmix hit 76400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 190 (lev hit 76400) buf=02c4db10 ret=02be0ffd
+sample in slot 191 (unmix hit 76800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 191 (lev hit 76800) buf=02c4db10 ret=02be0ffd
+sample in slot 192 (unmix hit 77200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 192 (lev hit 77200) buf=02c4db10 ret=02be0ffd
+sample in slot 193 (unmix hit 77600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 193 (lev hit 77600) buf=02c4db10 ret=02be0ffd
+sample in slot 194 (unmix hit 78000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 194 (lev hit 78000) buf=02c4db10 ret=02be0ffd
+sample in slot 195 (unmix hit 78400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 195 (lev hit 78400) buf=02c4db10 ret=02be0ffd
+sample in slot 196 (unmix hit 78800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 196 (lev hit 78800) buf=02c4db10 ret=02be0ffd
+sample in slot 197 (unmix hit 79200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 197 (lev hit 79200) buf=02c4db10 ret=02be0ffd
+sample in slot 198 (unmix hit 79600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 198 (lev hit 79600) buf=02c4db10 ret=02be0ffd
+sample in slot 199 (unmix hit 80000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 199 (lev hit 80000) buf=02c4db10 ret=02be0ffd
+sample in slot 200 (unmix hit 80400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 200 (lev hit 80400) buf=02c4db10 ret=02be0ffd
+sample in slot 201 (unmix hit 80800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 201 (lev hit 80800) buf=02c4db10 ret=02be0ffd
+sample in slot 202 (unmix hit 81200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 202 (lev hit 81200) buf=02c4db10 ret=02be0ffd
+sample in slot 203 (unmix hit 81600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 203 (lev hit 81600) buf=02c4db10 ret=02be0ffd
+sample in slot 204 (unmix hit 82000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 204 (lev hit 82000) buf=02c4db10 ret=02be0ffd
+sample in slot 205 (unmix hit 82400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 205 (lev hit 82400) buf=02c4db10 ret=02be0ffd
+sample in slot 206 (unmix hit 82800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 206 (lev hit 82800) buf=02c4db10 ret=02be0ffd
+sample in slot 207 (unmix hit 83200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 207 (lev hit 83200) buf=02c4db10 ret=02be0ffd
+sample in slot 208 (unmix hit 83600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 208 (lev hit 83600) buf=02c4db10 ret=02be0ffd
+sample in slot 209 (unmix hit 84000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 209 (lev hit 84000) buf=02c4db10 ret=02be0ffd
+sample in slot 210 (unmix hit 84400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 210 (lev hit 84400) buf=02c4db10 ret=02be0ffd
+sample in slot 211 (unmix hit 84800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 211 (lev hit 84800) buf=02c4db10 ret=02be0ffd
+sample in slot 212 (unmix hit 85200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 212 (lev hit 85200) buf=02c4db10 ret=02be0ffd
+sample in slot 213 (unmix hit 85600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 213 (lev hit 85600) buf=02c4db10 ret=02be0ffd
+sample in slot 214 (unmix hit 86000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 214 (lev hit 86000) buf=02c4db10 ret=02be0ffd
+sample in slot 215 (unmix hit 86400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 215 (lev hit 86400) buf=02c4db10 ret=02be0ffd
+sample in slot 216 (unmix hit 86800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 216 (lev hit 86800) buf=02c4db10 ret=02be0ffd
+sample in slot 217 (unmix hit 87200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 217 (lev hit 87200) buf=02c4db10 ret=02be0ffd
+sample in slot 218 (unmix hit 87600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 218 (lev hit 87600) buf=02c4db10 ret=02be0ffd
+sample in slot 219 (unmix hit 88000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 219 (lev hit 88000) buf=02c4db10 ret=02be0ffd
+sample in slot 220 (unmix hit 88400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 220 (lev hit 88400) buf=02c4db10 ret=02be0ffd
+sample in slot 221 (unmix hit 88800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 221 (lev hit 88800) buf=02c4db10 ret=02be0ffd
+sample in slot 222 (unmix hit 89200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 222 (lev hit 89200) buf=02c4db10 ret=02be0ffd
+sample in slot 223 (unmix hit 89600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 223 (lev hit 89600) buf=02c4db10 ret=02be0ffd
+sample in slot 224 (unmix hit 90000)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 224 (lev hit 90000) buf=02c4db10 ret=02be0ffd
+sample in slot 225 (unmix hit 90400)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 225 (lev hit 90400) buf=02c4db10 ret=02be0ffd
+sample in slot 226 (unmix hit 90800)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 226 (lev hit 90800) buf=02c4db10 ret=02be0ffd
+sample in slot 227 (unmix hit 91200)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 227 (lev hit 91200) buf=02c4db10 ret=02be0ffd
+sample in slot 228 (unmix hit 91600)
+  bp armed: RET_lev @02be0ffd (orig 66)
+sample out slot 228 (lev hit 91600) buf=02c4db10 ret=02be0ffd
+  POST /dbg24_samples.txt (3070 bytes) -> 200 (try 1)
+  POST /dbg24_ins.bin (351744 bytes) -> 200 (try 1)
+  POST /dbg24_outs.bin (703488 bytes) -> 200 (try 1)
+done: bld=1 lev=91600 unmix=91600 in=1 out=1 -- detaching
+detached

@@ -1,0 +1,4 @@
+=== attachdbg24 reference (BLD a1=0d2a0020, 3 x 556 x 354 f32)
+ref ch0 min 1.30596328 max 3.53966522 mean 2.37094864
+ref ch1 min 0.976237535 max 3.28671813 mean 1.97739998
+ref ch2 min 2.45373845 max 5.46772575 mean 4.0860534
