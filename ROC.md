@@ -3402,3 +3402,75 @@ only channel out is the screen; (2) get an elevated console (e.g.
 `runas /user:Administrator cmd` with the Administrator password, or a scheduled
 task created once) - from a Run-dialog cmd the live ETW session silently does
 nothing; (3) avoid `>` and PowerShell -Command in vncdotool typing.
+
+## 17:59-18:35 AEDT - Test A retry: ETW in the guest (StorPort empty, SBP2 captures preview and scan)
+
+Operator staging: UAC off (EnableLUA=0, hive backup `gem-re/vmbackup/SOFTWARE_pre_uac_1756`),
+scripts and tools in C:\drag; VM started with `vm.sh firewire-vm` (vfio-pci 03:00.0),
+`vm.sh start`; logon dylan (empty password); Win+R -> cmd is elevated (title
+`管理员: C:\Windows\system32\cmd.exe`).
+
+### Run 1 (18:01-18:19): StorPort session - zero events
+
+* 18:01 `c:\drag\etw_start.cmd` -> `The command completed successfully` (session `scsitrace`,
+  provider Microsoft-Windows-StorPort {C4636A1E-...}, level 255, keywords all, `C:\drag\scsi.etl`).
+* 18:02 Nikon Scan launched -> "unable to find any active devices" (the known first-launch
+  state) -> `shutdown /r /t 5`; after boot auto login; 18:06 etw_start.cmd run again
+  (the -ets session does not survive a reboot) -> OK.
+* Nikon Scan document 5959x3946. `clickwin4 chk "Enable Post Processing"` -> check=0;
+  `press` -> on (the checkbox text comes back lowercase from vncdotool; clickwin4's
+  `_stricmp` matches). Then `tset 10 5` (ROC) and `tset 4 0` (GEM): the progress window
+  went to "Acquiring preview / Performing Auto Focus -> Performing Scan" - the ROC
+  trackbar set started a preview. 18:09 "No scanning items".
+* 18:10 `clickwin4 fc 224 465` -> "Acquiring scan"; 18:10:41 "No scanning items",
+  Image1 present.
+* 18:12 `c:\drag\etw_stop.cmd`: **scsi.etl 8,192 B, scsi.csv 926 B** - the CSV holds
+  only the EventTrace header (session name/file), no provider events at all. The
+  StorPort provider is silent for an SBP2 (FireWire) device: the scanner is under
+  sbp2port, not storport.
+* `c:\drag\providers.cmd` -> providers_hit.txt: `Microsoft-Windows-StorPort
+  {C4636A1E-7986-4646-BF10-7BC3B4A76E8E}`, an iScsi provider, and
+  **`SBP2 Port Driver Tracing Provider {6710597F-7319-4AAE-9B85-C8D87136A56B}`**.
+
+### Run 2 (18:14-18:19): SBP2 provider, Preview phase
+
+* `logman start sbp2trace -p {6710597f-7319-4aae-9b85-c8d87136a56b} 0xffffffffffffffff 0xff -o c:\drag\sbp2.etl -ets`
+  -> "The command completed successfully"; `logman query -ets` shows `sbp2trace Trace Running`.
+* 18:14 `clickwin4 fc 144 465` -> "Acquiring preview"; 18:15 "No scanning items".
+* 18:16 `logman stop sbp2trace -ets`; `tracerpt ... -of CSV -y`:
+  **sbp2.etl 166,496 B, sbp2.csv 869,962 B (1516 lines), sbp2.xml 1,683,588 B**.
+* The events are there but tracerpt on the guest formats them as `Provider Name="Unknown"`:
+  classic/WPP shape - `DebugData` with SequenceNumber / FileLine / Message
+  `GUID=a26fb8d2-749e-4947-bb43-eaf579d1e835 <No Format Information found>`
+  (also 6251d9d3-..., 1fd2b98e-... event GUIDs; FileLine 162, Opcode 182). No textual
+  "cdb"/"scsi"/"srb" field names, so the CDB bytes need a WPP/TMF decode on the host.
+* 18:19 `shutdown /s /f /t 30`.
+
+### Run 3 (18:20-18:35): SBP2 provider, full Scan phase
+
+* VM started again (firewire-vm: `tee ... vfio-pci/bind: Device or resource busy` -
+  harmless, 03:00.0 was already on vfio-pci). Desktop after auto login.
+* 18:21 `logman start sbp2scan -p {6710597f-...} 0xffffffffffffffff 0xff -o c:\drag\sbp2scan.etl -ets`
+  (query -ets: `sbp2scan Trace Running`); Nikon Scan launched - device found this time,
+  document 5959x3946, PP left as-is (Neutral).
+* 18:22 `clickwin4 fc 224 465` -> "Acquiring scan ... Performing Auto Focus".
+* 18:33 "No scanning items" (Image1 5959x3946).
+* 18:34 `logman stop sbp2scan -ets`, tracerpt:
+  **sbp2scan.etl 368,648 B, sbp2scan.csv 3,581,541 B**.
+* 18:35 `shutdown /s /f /t 30`; vm.sh status "not running"; `vm.sh firewire-host` ->
+  firewire_ohci owns 03:00.0, scanner visible to M90q.
+
+### Files on the guest disk (C:\drag) for the host harvest
+
+| file | bytes | phase |
+|---|---:|---|
+| sbp2.etl | 166,496 | Preview |
+| sbp2.csv | 869,962 | Preview (tracerpt CSV, WPP-unformatted) |
+| sbp2.xml | 1,683,588 | Preview (tracerpt XML) |
+| sbp2scan.etl | 368,648 | full Scan (Image1 5959x3946) |
+| sbp2scan.csv | 3,581,541 | full Scan (tracerpt CSV) |
+| scsi.etl | 8,192 | StorPort session, empty |
+| scsi.csv | 926 | header only |
+
+The CDB list is not in this note - it is decoded from the .etl/.csv files on the host after
+the qcow2 harvest.
