@@ -2124,6 +2124,142 @@ NOT known yet:
   host computes it from the image pixels.
 * the exact input the 0x0b unmix stage is fed (see section 4).
 
+## The 0x0b input is the scanner's 16-bit raster and the live input LUT makes the chain work - 2026-12-29 13:50-14:15 AEDT (attachdbg19/21, probe115)
+
+Ultron 13:50: break on FUN_10016830 (first!=0) and FUN_100156a0, dump block 0's
+in_block (raw scanner u16) and out_block (the LUT input), compare with the
+harness, see whether a single scale factor fixes the chain.
+
+### Tools
+
+* `GEM-RE/harness/attachdbg19.c` - BLD 0x16230 (log only), UNMIX 0x16830, LEV
+  0x156a0.  On the first UNMIX hit with first!=0 and ctx == main ctx it dumps
+  `in_block` (3x256 u16, 1536 B) plus the three input LUTs ctx+0x2940/44/48
+  (3 x 65536 f32) and the VST floats of that block through them.  On the first
+  LEV hit with ramp initialised it dumps `out_block` (3x256 f32 = a1) and the
+  usual ctx / ramp / level-LUT summary.  `dbg19_*` on the host.
+* `attachdbg20.c` = dbg19 + in_block dumps at hit numbers 1, 500, 2500, 10000,
+  30000, 60000, 90000 (LEV stop after block 0 -> only hit 1 arrives).
+* `attachdbg21.c` = dbg20 that does NOT stop at the LEV hit (deliver once, keep
+  going, stop after hit 90000).  `dbg21_*`.
+* `attachdbg22.c` = dbg21 with a clean detach at the stop (restores the byte,
+  rewinds EIP, clears TF).  **The dirty detach of dbg21 (single-step left set
+  when the debug loop ended) crashed Nikon Scan at hit 90000 - the "Nikon Scan
+  Application has stopped working" dialog that then blocked Save As.**  Do not
+  detach mid-single-step.
+* `probe115.c` = probe114 + a dump of the harness's own input LUTs ctx+0x2940
+  to `invst.bin` and a print at codes 4080 / 65535.
+
+### Runs (all one VM session, ROC 5, gain 1, GEM 0, mode 6)
+
+* 13:54 `attachdbg19` on a fresh Nikon Scan (pid 2444, base 028c0000, ctx
+  02beb360), preview ramp 1.62937164..9.0584631, scan.  All dbg19_* posted.
+* 14:02 relaunch, `attachdbg20` (ppid 2266), ramp 1.96853411..8.96982574 ->
+  only hit 1 dumped (LEV stop) -> dbg20_* = block 0 again.
+* 14:07 relaunch, `attachdbg21` (pid 2266, base 02b06000), ramp
+  0.942255497..5.39160299, scan -> in_blocks at hits 1..90000 posted, then the
+  dirty detach crashed the app at 90000 of 92131 blocks (no saved image from
+  this scan; rocC remains the only same-scan picture).
+* VM killed 14:12 (`sudo kill $(sudo cat vm.pid)`), qemu gone.
+
+### 1. The live unmix on live values is exact
+
+dbg19 block 0: raw u16 is 65535 in all three channels x 256 (the first block
+of the scan is saturated).  Through the live inlut: VST 4.178157 / 5.087276 /
+7.172811.  The ROC.md unmix formula with the live six k
+(0.0745199695 0.0747619271 0.0686684847 0.100697555 0.0492575988 0.0771291405)
+gives 3.459568 / 4.205353 / 6.505708 - the dumped out_block to 3.7e-7.
+So the 0x0b unmix runs exactly as documented on the live VST floats.
+
+### 2. Side by side: live block 0 vs harness block 0 (rocC TIFF <<4)
+
+| | live (dbg19 block 0) | harness (rocC<<4, crop block 0, p120) |
+|---|---|---|
+| raw u16 R | 65535 (all) | min 1088 mean 1569.2 max 2848 |
+| raw u16 G | 65535 | min 1024 mean 1518.6 max 2480 |
+| raw u16 B | 65535 | min 1328 mean 1704.6 max 2688 |
+| VST R | 4.178157 (const) | 0.9801 / 1.4121 / 2.4997 |
+| VST G | 5.087276 | 0.6861 / 0.9970 / 1.7815 |
+| VST B | 7.172811 | 1.0929 / 1.3490 / 1.9389 |
+| out_block R | 3.459568 | 0.8556 / 1.2806 / 2.2868 |
+| out_block G | 4.205353 | 0.4829 / 0.7667 / 1.4052 |
+| out_block B | 6.505708 | 0.9442 / 1.1789 / 1.6339 |
+
+Block 0 is saturated in the live scan (the very first block of the pass), so
+the block-to-block numbers are not a like-for-like picture - the LUT table
+below is.  Real-content blocks from dbg21 (raw mean -> VST mean):
+
+| hit | raw mean R G B | VST mean R G B |
+|---:|---|---|
+| 2500 | 21545 16371 17769 | 2.37 1.91 3.74 |
+| 10000 | 39251 35227 39243 | 3.06 2.82 4.89 |
+| 30000 | 58934 40857 40122 | 3.79 3.01 4.91 |
+| 60000 | 37682 35294 40006 | 3.00 2.82 4.91 |
+| 90000 | 13174 11433 10676 | 1.89 1.50 2.99 |
+
+(ht 2500's block, transposed, matches rocC at (1906,146) with correlation
+0.990/0.968/0.981 R/G/B - raw/257 there is 83.8/63.7/69.1 against rocC's
+89.7/88.2/86.9: same 8-bit scale, different scan exposure.  Note the transpose:
+the live in_block appears column-major, `row = k%16, col = k/16`; the harness
+probe114/115 reads `rr = k/16, cc = k%16`.  Irrelevant to the unmix/level (per
+sample), relevant to the port's gather.)
+
+### 3. The input LUTs are not the same function at all
+
+| code | live inlut (dbg19) R G B | harness invst (rocC<<4) R G B | harness/live |
+|---:|---|---|---|
+| 256 | 0.037 0.042 0.087 | 0.231 0.172 0.216 | 6.2 4.0 2.5 |
+| 4080 | 0.592 0.676 1.392 | 3.495 3.373 2.768 | 5.9 5.0 2.0 |
+| 16384 | 2.069 2.420 4.451 | 13.434 15.609 10.098 | 6.5 6.4 2.3 |
+| 65535 | 4.178 5.087 7.173 | 53.180 64.512 39.356 | 12.7 12.7 5.5 |
+
+Live inlut is strongly compressive (VST-like: 0.037 -> 4.178 over the range);
+the harness's is nearly linear.  No single scale factor: the ratio runs from
+2.0x to 12.7x across the range.  And the harness's own LUT is data-adaptive -
+fed rocC*257 its invst[65535] becomes 3.495/3.375/2.809 (probe115 p119), i.e.
+the harness measure normalises the input scale away, which is why the x257 run
+gave the same output (see 4).  The live LUT is filled live by FUN_100184c0
+from the scanner/driver state; the harness's numbers are its own measure's.
+
+### 4. Chain scores against rocC (analysis/16_dbg19_input_scale.py; rocC target mean 104.75 110.58 115.98)
+
+| chain | mean R G B | RMS R G B | meanabs |
+|---|---|---|---|
+| harness inlut, rocC<<4, kvals, harness LUT (numpy replica of p120; harness itself 43.69 14.51 0, RMS 83.18 110.90 129.08) | 43.91 14.60 0.00 | 66.11 105.52 129.08 | 60.97 96.01 115.98 |
+| harness probe114 p119, rocC*257 (x257 scaling, harness's own inlut re-measured) | 43.51 14.42 0.00 | 83.29 110.97 129.08 | 71.16 98.02 115.98 |
+| **live inlut dbg19, rocC*257, dbg18 k/LUT/ramp** | **101.85 117.05 125.43** | **9.46 14.17 16.38** | 5.23 12.12 15.19 |
+| live inlut dbg19, rocC*257, dbg19 k/LUT/ramp | 91.52 123.48 117.32 | 15.57 19.36 10.99 | 13.51 17.75 8.33 |
+| live inlut dbg21, rocC*257, dbg21 k/LUT/ramp | 93.41 124.47 121.53 | 14.12 20.33 13.33 | 11.65 18.70 11.64 |
+| live inlut dbg19, rocC*257, k=0, dbg19 LUT (no unmix) | 145.79 163.64 147.59 | 50.16 60.69 39.98 | 46.25 55.91 37.30 |
+
+**The input LUT is the missing piece.**  With the live inlut (ctx+0x2940 from a
+real scan), the input at 16-bit scale (rocC x257) and the live stay of k /
+ramp / level LUT, the chain maps rocC to itself at RMS 9.5/14.2/16.4 counts
+(meanabs 5/12/15) instead of 83/111/129 - with the same scan's own numbers
+(dbg18) it is the best row; today's scan's numbers land in the same place.
+With k = 0 it is far worse (RMS 50/61/40), so the unmix does its part.  A pure
+input scaling into the harness changes nothing (row 2) because the harness
+re-measures its inlut: the fix is the LUT, not a scale factor.
+
+### What this settles for the port
+
+* the 0x0b input is the **scanner's 16-bit raster** (the ScanResult blocks the
+  nkscan driver delivers, 16-bit words), **not the 8-bit TIFF**;
+* the first stage is `ctx+0x2940/44/48`, the VST input LUT (per channel, 65536
+  floats, raw u16 -> VST float), filled by FUN_100184c0 in the live app.  It is
+  per-scan (dbg19 65535 -> 4.178/5.087/7.173, dbg21 -> 4.261/4.010/5.998) and
+  must be reproduced by the port - it is not derivable from the DLL's own
+  measure pass the harness runs;
+* then the ROC unmix (exact formula, six k) and FUN_10016230 -> FUN_100156a0
+  (bit-exact since 13:48) finish the chain;
+* the in_block sample order looks column-major (`k = col*16 + row`), the
+  harness builds row-major (`rr=k/16, cc=k%16`).
+
+Still not known: how the scanner's metering produces that VST LUT (which
+exposure / gain it is built at), and the same-scan full image for a complete
+end-to-end check (dbg21's scan was not saved - the app crashed on the dirty
+detach before Save As; rocC remains the only same-scan pair).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
