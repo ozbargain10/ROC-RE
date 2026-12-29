@@ -1,5 +1,9 @@
 # Digital ROC - state of knowledge
 
+> This is the working record, in date order.  Early sections contain ideas
+> that the later measurements disproved; the distilled answer is
+> [PROGRESS.md](PROGRESS.md), the overview is [README.md](README.md).
+
 Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:10 AEDT
 (closed out 02:09-02:10), and again 2026-12-29 10:20-11:15 AEDT - live preview
 measurement (RAM), then the ROC gain sweep and the fade stage.
