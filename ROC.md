@@ -3360,3 +3360,45 @@ raster is the 281 x 425 / 285 dpi host-side meter pass already measured null
 reached anywhere (max 0.34 in |r|).**  The reference is not a scan at 333/363/400
 dpi either, which closes the "we never tried the right dpi" loophole from the
 15:40 blocker.
+
+## 17:45-17:55 AEDT - Test A: guest-side SCSI CDB trace - NOT DONE, guest unworkable this boot
+
+Ultron 17:30 TEST A: name the CDB of every SCSI command Nikon Scan issues during a
+Preview and a Scan, via ETW in the guest (storport provider -> tracerpt).
+
+What was tried and what stopped it:
+
+* VM: `./vm.sh firewire-vm`, `sudo ./vm.sh start`; logon screen, user dylan, empty
+  password; desktop had the old Nikon Scan window; after the standard guest reboot
+  (`shutdown /r /t 5`, needed after the host scanner session) the
+  "SUPER COOLSCAN 4000 ED 1.10 @ IEEE1394" document came back.
+* **The guest has no network adapter this boot.** `ipconfig` (before and after the
+  reboot) prints only "Windows IP Configuration". `certutil -urlcache -f
+  http://10.0.2.2:8123/up.cmd` fails 0x80072efd (12029 cannot connect); no GET
+  reaches /tmp/up.log. So no script in, no text out - the host at 10.0.2.2:8123
+  path used on 28-29 Dec is dead in this VM state.
+* Console text input via vncdotool (vtype.py) is not scriptable here:
+  - any `>` redirect (`echo hi > c:\Users\dylan\d.txt`) answers
+    "命令语法不正确" (the syntax of the command is incorrect);
+  - `powershell -Command "..."` hangs the console until Ctrl+C, which then asks
+    "Terminate batch job (Y/N)?" and closes the session;
+  - long identifiers get garbled (wmic "win32_networkadapter" arrives mangled).
+  Only plain single-word commands (ipconfig, logman, dir, findstr) behave.
+* `logman` exists (`logman` alone prints its usage). `logman start scsitrace -p
+  Microsoft-Windows-StorPort 0xffffffffffffffff 0xff -o c:\Users\dylan\scsi.etl
+  -ets` returns to the prompt with no message, but `logman query -ets` lists only
+  EventLog-System and EventLog-Application - the session was not created. Most
+  likely the console is not elevated (a win7 Run-dialog cmd is Medium integrity)
+  and ETW live sessions need admin; `whoami /groups` was not readable as a crop.
+  ETW is therefore **not tested** - the attempt died before any provider was
+  started, so "ETW does not work here" is NOT what this section says.
+
+**Outcome: no CDB list; no trace; no capture.**  The VM was stopped and firewire
+returned to the host (`/dev/sg0` back, list_devices shows it).
+
+Next time, before any ETW: (1) fix the NIC (ipconfig shows no adapter at all -
+device manager shows whether the e1000 is present/disabled) or accept that the
+only channel out is the screen; (2) get an elevated console (e.g.
+`runas /user:Administrator cmd` with the Administrator password, or a scheduled
+task created once) - from a Run-dialog cmd the live ETW session silently does
+nothing; (3) avoid `>` and PowerShell -Command in vncdotool typing.
