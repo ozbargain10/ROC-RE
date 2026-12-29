@@ -2588,6 +2588,114 @@ level; the gap is the noise table, i.e. the live stat (needs the live dump).
   the exact level = f(two arrays) relation.  Until those three are pinned,
   a port cannot reproduce the live inlut from its own blocks.
 
+## probe118: the level relation closed, and the harness raster layout was wrong - 2026-12-29 14:55-15:45 AEDT (host only, Wine)
+
+Ultron 14:33 asked for probe118 (the level relation) and the static transcription
+of FUN_1001a070 + the FUN_1001b620 layout, host-only first.
+
+### 0. The harness input callback was filling INTERLEAVED, the DLL reads PLANAR
+
+`cb74` wrote the rect as interleaved RGB (`dst + r*wid*3`, wid*6 bytes per
+row).  The DLL's raster is 3 PLANES of 1469 x 2275 u16:
+the op-00 row pointers probe118 captured are
+`p[0] = 0x2180000`, `p[1]-p[0] = 2938 bytes = 1469 u16` (one plane row),
+`p[16]-p[0] = 6683950 = 1469*2275*2` (one plane), 48 pointers per block
+(3 channels x 16 rows).  With the interleaved fill the DLL saw column-major
+nonsense: plane 0 held the interleaved triplets, so the pixel values were
+(75,72,101) where the R plane should read (75,85,118).
+
+probe119 (probe118 with `cb74` writing planar `[ch][row][wid]`) fixes it:
+block 0 row 0 of the block buffer now equals `src_rocC_x257[0,0:16,0]` exactly,
+and the whole measured record set becomes the real image.
+
+Consequences:
+* `records_measure.bin`, `n2d_measure.bin`, `noisetab2.bin`, `invst_rebuilt.bin`
+  from every earlier probe (p124/p125) were built on that garbled raster.
+  The stat->table->inlut models stay valid (pure arithmetic, still 0/768 on the
+  new pair), but the image those stat values describe was wrong.
+* The harness chain vs rocC goes from RMS 67.3/118.0/129.1 to 35.0/39.1/97.5
+  (R/G much better, B still far) - it is now fed the real pixels.
+* p119 files: `p119_records_measure.bin`, `p119_n2d_measure.bin`,
+  `p119_noisetab2.bin`, `p119_invst_rebuilt.bin`, `p119_p118_*.bin`.
+
+### 1. The block order (answered from the row pointers)
+
+Block index k (record 3k+ch) -> `bx = k % 91`, `by = k // 91` (row-major, bx
+fast), block = 16x16 at (16*bx, 16*by) of the crop, 91 x 142 blocks = 12922.
+Verified by the pointers: block 1 is +0x20 bytes, block 91 is +16 rows
+(0xb7a0 = 16*2938).
+Flagged for the stat: `bx` even and `by` even (plus one at by=141) ->
+3245 / 3244 / 3247 records per channel (the flag is per block-channel, set by
+FUN_1001a600; per-block flag sums 3230 all-three, 10 one, 18 two).
+
+### 2. The level relation rec[1] - CLOSED
+
+From the asm of FUN_10012980 and FUN_100127c0 (and confirmed on the probe118
+dumps):
+
+    mean   = sum(pix)/256                                 (1/256 = 0x10059bd4)
+    w[r][c] = (1/sqrt(2)) * sin(pi*(r+0.5)/16) * sin(pi*(c+0.5)/16)
+              = DAT_1032a620 (dumped: p118_w1.bin); DAT_1032aa20 = w*w
+    d[i]    = (pix[i] - mean) * w[i]
+    DC      = sum(d)          (the (0,0) transform bin)
+    rec[1]  = mean + DC/256   (= DAT_1007cac8[ch] + DAT_1007ca48[ch])
+
+Verification (`roc-re/analysis/20_level_model.py`):
+* window formula vs the dumped table: max |diff| 3.0e-8;
+* level from the captured block pixels: 330 records, worst |diff| 0.00195;
+* level from the source raster (row-major, block 16*bx/16*by): 330 records,
+  worst |diff| 0.00195 - same.  So nkfilm can compute rec[1] from its own
+  16-bit blocks with one sine window and one sum.
+The 0.002 is float32 rounding (the DLL accumulates in x87 then stores f32).
+
+### 3. FUN_1001b620 - the packed spectrum layout (derived from its 1159 copies)
+
+Per channel: 17 rows x 34 floats (17 complex) = 578 floats = 0x908 bytes at
+DAT_1007af28.  Row r (0..16) <- the second transform's slot m = (r+8) mod 16
+(row 16 repeats m=8); complex kk (0..16) <- horizontal bin n = (kk+8) mod 16
+(col 16 repeats n=8).  So both axes are the CENTRED order 8..15,0..7,8.
+The DC bin (row 8, floats 16..17) is zeroed: the DC is copied out to
+DAT_1007ca48[ch] (then *1/256).  Verified: the dump p118_packed.bin has 0.0
+exactly at offsets 288/289 = row 8, floats 16/17.
+Source layout: FUN_1001f4e0 -> FUN_1001e7e0 (16 row FFTs, row i to
+A[k][i] pairs at 32k+2i), then FUN_1001ed60 (16 column FFTs, slot n to
+B[m][n] at 32m+2n) - the 512-float A/B buffers are BOTH 32-float slots.
+`packed_spectrum()` in 20_level_model.py reproduces the order (fft2, centred
+index wrap, DC zeroed).
+
+### 4. FUN_1001a070 - the validity mask (asm 0x1001a070)
+
+Called for op 0x02 (and the later op-cases); ctx+0x20+4*ch is the mask word.
+First call (param_3 != 0): maxval = ctx+8 (=65535)
+    lo = ftol(maxval*0.005)      (0x10069170 = 0.005)
+    hi = ftol(maxval*0.995)      (0x10069174 = 0.995)
+    thr= ftol(0.5*256) = 128     (0x10069178 = 0.5, 0x10059bd8 = 256.0)
+Then per channel: count = #{pix <= lo or pix >= hi} over the 256 pixels;
+    mask[ch] = 1 if count <= 128 else 0   (0x1006916c = 1, 0x1007ed28 = 0)
+cosmetic: the constants are the same window bounds as the noise table's
+0.1%/99.9% but at 0.5%/99.5% and a count threshold of half the block.
+
+### 5. probe118 / probe119
+
+* `GEM-RE/harness/probe118.c` (probe117 + the dumps): at measure end writes
+  p118_w1/w2/w3 (256 f32 each: DAT_1032a620, 1032aa20, 1032a220), p118_cf00
+  (3x256 f32 DAT_1007cf00), p118_packed (3x0x908), p118_blk (0x2000 from
+  DAT_1007e718), p118_lvl (cac8, ca48, a2ec), and at the DRAGCore call site
+  the op-00 row pointers + the 16x16 block pixels (p118_rowptr.bin 400x48 u32,
+  p118_blocks.bin 400x768 u16).
+* `probe119.c` = probe118 with the planar `cb74` fill (the fix above).
+* logs: p118m6.log (interleaved), p119m6.log (planar).
+
+### 6. Port state after this round
+
+level   - specified and verified from the pixels (this section 2).
+noise   - FUN_1001a600: needs the 17x17 spectra of 3 channels (packing in 3),
+          the mask (4) and the six cross sums; not yet transcribed line by line.
+weight  - (1 - sqrt(coherence))^2 from the same six sums.
+window/pack - closed (2, 3).
+Remaining static work: FUN_1001a600's per-bin residual formula (what the mask
+gates) - the function has no input-side unknowns left.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
