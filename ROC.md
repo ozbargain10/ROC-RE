@@ -1718,6 +1718,108 @@ Guest Desktop now: roca.tif, rocB.tif, rocA_keep.tif (byte copy of rocA made
 before the Ctrl+S test), seed.tif 530 B.  VM shut down with `shutdown /s /t 0`
 at 12:22; qemu gone; nbd disconnected.
 
+## Predicting rocA -> rocB with the 0x0b chain - 2026-12-29 12:26-12:40 AEDT (host only, Wine harness)
+
+Ultron asked to predict the pair from the model: take rocA, run the measured
+0x0b chain (FUN_10016830 with the recorded k, gain 1) and a level LUT built by
+FUN_10016230 from a reference derived from rocA itself, then score the output
+against rocB.  VM down; nothing captured.
+
+### How it was run
+
+* `roc-re/analysis/10_rocpair_model.py src` writes `src_rocA.bin` (the same
+  crop probe110 feeds: 1469x2275 at x 252, y 350, uint16 = 8-bit << 4 - the
+  gem0 convention) and `src_full.bin` (the whole 5959x3946 frame, same units)
+  into `gem-re/wine32/drive_c/drag/`.
+* New harness `GEM-RE/harness/probe111.c` = probe110 + a `kvals.txt` override:
+  after the measure pass the six floats replace ctx+0x64..0x78, so the chain
+  and the reference build use the live k
+  (`0.077949293 0.0823865309 0.0670599192 0.102043636 0.0488052145 0.0864727497`),
+  gain set with SetROCAdjustment(1).
+  `probe112.c` = probe111 + an optional full-frame source for the reference
+  downsample only (`src_full.bin`); the chain still reads the crop.
+* Runs (mode 11, build4, full): `p111_v1.log` (crop reference + live k),
+  `p111_ownk.log` (crop reference, the harness's own k from the rocA measure
+  pass), `p111b.log` (plain downsample, reference NOT unmixed), `p112.log`
+  (reference downsampled from the whole frame, then unmixed).  Outputs
+  `p111_full.bin`, `p111ownk_full.bin`, `p111b_full.bin`, `p112_full.bin`
+  (block-major 16x16 f32, 91x142 blocks = 1456x2272 px of the crop, /257 to
+  8-bit).  Same pixels as `roc-re/captures/rocpair/rocB.tif`.
+
+### Score against rocB (8-bit codes, 1456x2272 px)
+
+rocB target mean 107.19 / 112.07 / 118.03.
+
+| model | mean R G B | diff R G B | RMS R G B | mean abs R G B |
+|---|---|---|---|---|
+| rocA (null) | 114.31 98.76 110.67 | +7.13 -13.32 -7.37 | 24.55 29.45 22.58 | 18.86 24.97 18.52 |
+| build4, crop ref, live k | 129.09 121.44 130.17 | +21.90 +9.36 +12.13 | 33.05 26.64 22.68 | 26.84 20.53 18.12 |
+| build4, crop ref, own k | 128.17 123.40 128.79 | +20.98 +11.33 +10.75 | 32.44 26.18 22.08 | 26.18 20.18 17.34 |
+| build (no ref unmix) | 113.02 95.05 100.19 | +5.83 -17.02 -17.85 | 23.80 30.17 26.20 | 17.92 24.71 21.91 |
+| build4, full-frame ref | 102.84 96.77 116.99 | -4.35 -15.30 -1.04 | 23.53 29.92 18.56 | 18.13 25.24 14.07 |
+
+Noise floor from the pair: rocA vs rocB mean abs 18.86 / 24.97 / 18.52.  The
+model only beats the null for B in the full-frame variant (14.07 vs 18.52);
+R and G are at or worse than the null.  **The model does not reproduce the
+pair.**
+
+### Where it goes wrong (decile transfer, rocA deciles, rocA -> rocB / model)
+
+R: 38->15/18 | 52->31/35 | 81->76/69 | 112->119/102 | 123->128/113 |
+131->133/121 | 137->137/128 | 144->141/135 | 154->145/145 | 177->151/168
+G: 34->20/26 | 43->33/39 | 63->71/61 | 88->118/88 | 101->130/100 |
+110->137/108 | 119->144/116 | 128->150/127 | 140->157/141 | 165->166/167
+B: 31->17/22 | 43->34/39 | 70->79/76 | 106->128/119 | 119->138/132 |
+128->145/139 | 135->151/146 | 144->157/153 | 155->163/163 | 179->173/184
+
+rocB crushes the black end to ~16, lifts G mids by ~30 counts (88 -> 118,
+101 -> 130) and trims the highs (R 177 -> 151).  The model's LUT is a plain
+stretch of the reference ramp: it lifts the lows a little, leaves the G mids
+almost untouched (101 -> 100) and does not pull the highs down.
+
+### Ramp / LUT shape, harness vs live
+
+| | ramp min | ramp max |
+|---|---|---|
+| harness p111 (crop ref) | 0.307105 | 4.112089 |
+| harness p112 (full-frame ref) | 0.289019 | 4.142375 |
+| live (preview, 10:21 dump) | 2.336759 | 11.223474 |
+
+| LUT index | 0 | 4096 | 16384 | 32768 | 65535 |
+|---|---:|---:|---:|---:|---:|
+| harness R (p112) | 0 | - | - | 28848 | 65452 |
+| harness G (p112) | 0 | - | - | 42202 | 65535 |
+| harness B (p112) | 0 | - | - | 45726 | 65535 |
+| live R (dbg14) | 0 | 1346.7 | 28528 | 63601 | 65535 |
+| live G (dbg14) | 434.3 | - | 37864.6 | 65535 | 65535 |
+| live B (dbg14) | 0 | 0 | 0 | 11417.5 | 65385.8 |
+
+The harness ramp spans ~3.9 VST units where the live preview ramp spans ~8.9,
+and the live LUTs saturate far earlier (live R 63601 at 32768 against harness
+28848).  A direct test of the live preview LUT applied to rocA's unmixed
+values gives zero everywhere: the live ramp 2.34..11.22 is above the
+unmixed rocA range (mean 1.83).  So the live reference is not on the same
+scale as the harness VST domain - either the preview's reference is built on
+a different scale (preview pixel scaling) or the harness VST LUT (ctx+0x2940,
+`g0_lut.bin`) is not the one the live scan used.  Both are unresolved without
+one live dump at the same scan as a rocB-type image (Ultron's step 2), which
+was NOT taken: the brief says no capture unless step 1 shows the model is
+right.
+
+### What it means
+
+* The transform half of the model is confirmed (the six k and the unmix are
+  live, measured, and applied), and the pair's own evidence (ROC 5 = a
+  colour-balance shift of a few per cent) still stands from the previous
+  section.
+* The level-LUT half is what fails: FUN_10016230 built from a rocA-derived
+  reference does not reproduce the rocB transfer in any variant tried
+  (crop ref, full-frame ref, own k, no-unmix ref).  Consistent with the
+  earlier gem0 -> gx0 conclusion, now on a controlled pair.
+* The one thing that would separate reference-building from the transform is
+  the LUT-to-LUT comparison against a live dump at the same scan; the earlier
+  dump is from a preview and its scale does not match the harness domain.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
