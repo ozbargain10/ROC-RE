@@ -2,3 +2,5 @@ win403/
 docs/ns4.txt
 captures/
 __pycache__/
+live25/*.csv
+live25/*.xml
