@@ -3302,3 +3302,57 @@ f9^2 <= 0.4*ctx2c by construction (n_int <= 499).  f1 |F| ratios / g0 ladder:
 No admissible f9 passes both gates: the ladder needs f9^2 ~2.6-3.5 and f1 needs
 ~7-19.  VST_NOISE_TABLE stays False; nkfilm/dllmeasure.py now carries f9()/f92()
 (the formula) and GEM.md records the numbers.
+
+## 17:20-17:45 AEDT - Test B: a dpi sweep at the reference's own scale (330..400), null
+
+Ultron 17:30 TEST B: the 3 x 556 x 354 reference is ~360 dpi across a 5959 x 3946
+frame (3946/556 = 7.10, 5959/354 = 16.8; the aspect 1.571 vs 1.510).  Nobody had
+scanned at that density - the earlier tests used 285 dpi, 500 dpi and the 4000
+dpi scan *downsampled*.  Sweep frame 0 at dpi 330..400 step 5, full frame
+(42, 0, 6001, 3946), raw u16; correlate against dbg24_ref.
+
+Script `analysis/30_dpi_sweep.py` (scan / correlate phases; the 27_/28_/29_
+numbers were already taken).  Host-only, scanner on /dev/sg0.
+
+### The unit's dpi ladder: 330..400 collapses to three densities
+
+`scan_frame` rounds to the unit's ladder and reports it (`ScanResult.dpi`):
+
+| requested | reported | rows x cols | secs |
+|---|---|---:|---:|
+| 330 | **333** | 328 x 496 | 55.1 |
+| 335..360 | **363** | 358 x 541 | 59.2-59.3 |
+| 365..400 | **400** | 394 x 595 | 63.2-63.5 |
+
+(15 scans, 15 min, all complete=True, blocks = cols.)
+
+### Correlation against dbg24_ref (Pearson r, 354 x 556 both ways)
+
+Every candidate: 3 orientations (as-is, rot90, rot270) x 4 transforms
+(raw, log1p, sqrt, VST via `dllmeasure.frame_inlut` f9^2 = 1) x 3 ref ch x
+3 scan ch = 180 rows.  Best per ladder value:
+
+| reported dpi | best r | where |
+|---:|---:|---|
+| 333 | **+0.124** | rot90 sqrt, ref ch0, scan red |
+| 363 | **+0.123** | rot90 sqrt, ref ch0, scan red |
+| 400 | **+0.123** | rot90 sqrt, ref ch0, scan red |
+
+The largest |r| anywhere is **-0.339** (rot270 raw, ref ch2, blue) - the
+inverted-orientation case, same magnitude as the 15:40 noise-floor result.
+Median of the 180 candidate maxima 0.054; no row reaches 0.5, none reaches 0.8.
+
+### Scan kinds: not exposed by nkscan; the unit advertises SETUP_1 only
+
+`nkscan`'s Python API has no scan-kind argument (`scan_frame` fixes
+`ScanKind::IMAGE`; `src/scan/window.rs`).  Protocol-wise the unit's
+SetWindowFunction page says `kind: ScanKind(IMAGE | THUMBNAIL | SETUP_1)` -
+no SETUP_2, no HISTOGRAM, no AE (`nkscan dump`, read on /dev/sg0).  So the
+only other kind this unit would do is SETUP_1, the metering pass, and that
+raster is the 281 x 425 / 285 dpi host-side meter pass already measured null
+(ROC 15:10-15:20).  THUMBNAIL is the 96 x 862 strip, also null.
+
+**Verdict: no candidate at the reference's own scale matches; r >= 0.8 is not
+reached anywhere (max 0.34 in |r|).**  The reference is not a scan at 333/363/400
+dpi either, which closes the "we never tried the right dpi" loophole from the
+15:40 blocker.
