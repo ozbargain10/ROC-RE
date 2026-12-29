@@ -3129,3 +3129,35 @@ is identified, the level LUT cannot be rebuilt outside Nikon Scan.
 
 The 15:15 note that a "PORT BLOCKER" was recorded is superseded by this one: the raw
 prescan check (0.25) was not the reason; the VST-transformed check confirms it.
+
+## 16:00-16:35 AEDT - the record model is now exact on live data, and the mask is the 200-bin table
+
+Follow-on from the GEM noise-table port (see nkscan-film/GEM.md, commit
+a6cf816).  The per-block record FUN_1001a600 was transcribed and checked
+against the probe118/119 dumps of the 14:52-15:00 run
+(`analysis/27_record_model.py`, `analysis/dll_measure.py`):
+
+- 40 blocks of `p119_p118_blocks.bin` vs `p119_records_measure.bin`: noise
+  and weight ratio **1.0000, max rel err 0.000**.  The transcription holds:
+  16x16 window (1/sqrt2) sin(pi(r+.5)/16) sin(pi(c+.5)/16), centred 17x17
+  spectrum with the DC slot zeroed, the six cross-regression coefficients and
+  their clamps 0.3/0.25/0.4/0.4/0.35/0.4, noise = sum sqrt(max(resid,0)) / n,
+  weight = (1 - sqrt(coh))^2, coh clamped to [0,1].
+- the validity mask the live measure pass used is the **200-bin table at
+  0x1005fd30** (identical to 0x10062170), NOT the 176-bin 0x1005eb10 that
+  the mode-6 dpi<4000 branch of FUN_1000dca0 names.  With the 200-bin table
+  the record matches exactly; with the 176-bin one it is off by up to 10 %.
+- chain rebuilt from `p119_records_measure.bin` alone
+  (`analysis/28_full_chain.py`): stat vs `p119_n2d_measure.bin` 0 of 196608
+  cells differ; noise table vs `p119_noisetab2.bin` 0 of 768; inlut vs
+  `p119_invst_rebuilt.bin` max |d| 1.4e-6 (f9^2 = (n*(1/499)*sqrt(0.4*ctx2c))^2
+  with n = 225 / 225 / 238 for this run, ctx+0x2c 13.0118).
+- the same code now lives in `nkscan-film/nkfilm/dllmeasure.py`
+  (records / stat / noise_table / noise_at / inlut / frame_inlut), where it
+  is the GEM port's candidate VST LUT path.
+
+Also measured there, relevant to the port: f9 on the two live scans was
+1.03 / 1.03 / 1.09 (p119, ctx2c 13.01) and 1.38 / 1.54 / 1.53 (dbg23, ctx2c
+17.74), i.e. f9^2 1.06-1.9; the per-channel n_int comes from the 500-bin
+magnitude histogram (FUN_10018010 -> 0x100bf520, count of still-sentinel
+slots per bin) and ctx+0x2c from the block-magnitude max (FUN_1001a210).
