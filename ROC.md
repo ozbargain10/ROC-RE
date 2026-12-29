@@ -1971,6 +1971,159 @@ rocA's unmixed B (mean 1.69) sits at the bottom of the live ramp 0.88..5.43.
   copied as words.  So the DLL's statistics block is a 16-bit full-range copy of
   the host image - the host does the 8->16 expansion (x257) before the DLL sees it.
 
+## Reference -> LUT EXACT, and the same-scan image rocC - 2026-12-29 13:00-13:48 AEDT (attachdbg18; probe114; host compare)
+
+Ultron 13:02, three steps: (1) the dump layout, (2) one scan that both dumps the
+reference and saves its own image, (3) what a port needs.
+
+### 1. The layout: stride 354 (packed), not 366
+
+A stride sweep over dbg17_ref.bin (analysis/13_ref_stride.py, row-to-row
+correlation of the raw floats):
+
+| stride | row-wise corr |
+|---:|---:|
+| **354** | **0.99696** |
+| 355 | 0.99535 |
+| 353 | 0.99518 |
+| 356 | 0.99234 |
+| 352 | 0.99210 |
+| 366 | 0.8712 |
+
+So the reference buffer is **3 planes of 556 rows x 354 floats, packed (row stride
+= width = 354)**; ctx+0x14/0x16 = 354/556 are the plane dims, 0x18/0x1a = 366/568
+is something else (block grid). The dbg17 dump (3 x 352 x 556 floats) was not
+mis-strided, it was **short by 3,336 floats (9.4 rows of ch2)**.  With probe114
+(row-repeat tail fill) the LUT diff fell from mean 80.75/106.24/178.16 to
+62.12/63.47/63.03; a second fill (column-hold) gave 70.32/70.17/79.44 - the fill
+alone moved the residual, so the whole remaining diff was the missing tail.
+
+### 2. attachdbg18: the full reference, and the same scan's image
+
+`GEM-RE/harness/attachdbg18.c` = dbg17 with REF_W 354 (3*354*556 floats =
+2,361,888 B, read whole) plus a dump of the mode block (a3, 512 B,
+dbg18_mode.bin).  Files dbg18_*: ref.txt, ref.bin, bldctx.bin, mode.bin, sum.txt,
+ctx.bin, levellut.bin, refpost.txt, ref_post.bin.
+
+Run (fresh Nikon Scan launch - see the UI notes below):
+* 13:35 Nikon Scan launched (`Nikon\NkScan4\Nikon Scan.exe`), press "Enable Post
+  Processing" (check 0 -> 1), tset ROC 5, GEM 4 -> 0.
+* 13:36 Preview (VNC click 144,465): mode 6, gain 1, six k 0, d-terms
+  2.0488 1.8610 3.9030 5.7009 5.8991 8.7644, ramp 1.84903..8.76991, blocks 384/384.
+* 13:38 attachdbg18 attached (pid 3620, base 02940000, ctx 02c6b360).
+* 13:39:12 Scan (click 224,465).  dbg18 files at 13:39.  Block count after:
+  **92131 of 92131** (scan complete).
+* 13:42 File > Save As (cmd 57604 - the File menu then had &Close 57602, &Save
+  57603, **Save &As... 57604**); Save As dialog; opendlg3.exe typed
+  `C:\Users\dylan\Desktop\rocC.tif` and clicked &Save; then the TIFF dialog was
+  accepted with Enter.  **The file written was `Image1.tif` (70,754,726 B, guest
+  time 02:43)** - Save As from the scan document always writes Image1.tif, the
+  name typed in the dialog is not honoured.
+* 13:45 VM killed (taskkill Nikon Scan, taskkill attachdbg18, shutdown /s /t 0).
+* Host: qemu-nbd -r /dev/nbd0p2, copy `Users/dylan/Desktop/Image1.tif` ->
+  **roc-re/captures/rocpair/rocC.tif**, sha256 7df48b10e02df802d1f89b5c939f26a5
+  d6c437b00b4206a0eb6c45c66a1a6a05.  (rocA 75c12cf8..., rocB 34c96c64...)
+
+This scan (ROC 5, gain 1, GEM 0, mode 6):
+
+| | value |
+|---|---|
+| BLD hit 1 | a1(ref)=0df60020 ctx=02c6b360 a3=02c6ae20 a4=0 |
+| ref read | 2,361,888 of 2,361,888 B (590,472 floats) |
+| ref R | min 1.18821609 max 3.44409227 mean 2.23173314 |
+| ref G | min 1.21191561 max 4.41343355 mean 2.59249164 |
+| ref B | min 2.80599952 max 6.48357296 mean 4.77114812 |
+| six k | 0.0734549463 0.071231693 0.0690571517 0.101208404 0.0468208231 0.0762513131 |
+| d-terms | 1.46539664 1.55035579 3.0474956 4.05866957 5.12344408 6.9928174 |
+| ramp | 1.18821609 .. 6.48357296 (all 3 equal) |
+| level LUT R | [0]=510.6 [1024]=2608.4 [4096]=10081.3 [16384]=41851.9 [32768]=65535 |
+| level LUT G | [0]=115.9 [1024]=2464.4 [4096]=9659.3 [16384]=31507.6 [32768]=55824.5 |
+| level LUT B | [0]=0 [1024]=0 [4096]=0 [16384]=0 [32768]=14528.7 [65535]=65392.6 |
+
+### 3. Reference -> LUT is now BIT-EXACT
+
+probe114 with the full 590,472-float dbg18_ref.bin (dbg17_*.bin in the wine dir
+swapped for the dbg18 files; livedims.txt unchanged 354 556 366 568):
+
+`probe114.exe 1.0 src_rocA.bin p115m6 6 live full`
+
+* ramp reproduced: 1.18821609 .. 6.48357296.
+* LUT vs live, element-wise over 65536: **ch0 max 0.0000 mean 0.0000 rms 0.0000
+  >1: 0; ch1 0.0000 ... 0; ch2 0.0000 ... 0**.  Identical in all 196,608 floats.
+
+FUN_10016230 in mode 6 on the reference IS the level stage, exactly.  The
+0.1-0.3 % residual of the 12:45-12:58 section was the truncated dump, nothing else.
+
+### 4. The same-scan image: the chain on rocC's own pixels does NOT match rocC
+
+`roc-re/analysis/15_rocC_src.py src` wrote src_rocC.bin (same crop X0 252, Y0 350,
+W 1456, H 2272, <<4 as rocA); `probe114.exe 1.0 src_rocC.bin p116m6 6 live full`
+(the same reference and the measured six k).
+
+| model | mean R G B | diff | RMS | mean abs |
+|---|---|---|---|---|
+| rocC target | 104.75 110.58 115.98 | | | |
+| p116m6 chain on rocC, live ref | 43.69 14.51 0.00 | -61.06 -96.06 -115.98 | 83.18 110.90 129.08 | 71.04 97.95 115.98 |
+
+deciles (rocC decile -> model):
+R 5->28 | 30->28 | 71->33 | 106->50 | 118->53 | 126->49 | 133->47 | 140->47 | 150->49 | 172->53
+G 4->8 | 31->8 | 72->9 | 110->15 | 125->17 | 135->16 | 142->16 | 151->17 | 161->18 | 179->22
+B every decile 0.
+
+The same with the input scaled x257 (src_rocC_x257.bin, p117m6): mean 43.51 14.42
+0.00 - unchanged (the harness normalises the source), so it is not an input-scale
+factor either.  For reference the same chain with the same reference on rocA's
+pixels: mean 110.77 / 27.51 / 0.11 (p115m6_full.bin).
+
+**The chain as the harness runs it (FUN_10016830 unmix with the measured six k +
+the exact level LUT) does not turn the scan's own 8-bit image into the scan's
+output - it crushes G to ~13 % and B to 0.**  Reference->LUT is now exact, so the
+gap is UPSTREAM of the level stage: the unmix (0x0b first half) and what the
+scanner actually feeds it.  The harness input is an 8-bit TIFF value; the DLL is
+fed 16-bit blocks from the scanner.  Whether the 8-bit output can serve as the
+model input at all is now the open question.
+
+### UI notes from this run (for the next one)
+
+* "Enable Post Processing" (BM check 0 -> 1) only takes effect on a **freshly
+  launched Nikon Scan**; after the app has been through a document/Open dialog
+  and back, a real mouse click at the control centre no longer toggles it.
+  BM_GETCHECK can be forced to 1 with WM_LBUTTONDOWN/UP (clickwin3 clickc) but
+  the preview then still ran without the pipeline (mode 0 gain 0).  Kill and
+  relaunch Nikon Scan instead of re-ticking.
+* With a document open that came from a Nikon scan TIFF (rocA.tif via File >
+  Open), a Scan did NOT run the post-processing pipeline at all (block count
+  stayed 384/384, no FUN_10016230 hit).  With no document open (fresh launch)
+  the Scan runs it (92131/92131).
+* A Preview takes 60-120 s and the state (mode 6, gain 1, d-terms) appears only
+  after it completes; reading during the progress window shows zeros.
+* Save As after a scan with no document open DOES work (corrects the earlier
+  "no name" note): File menu Save &As... id 57604 -> Save As dialog -> Save ->
+  TIFF options dialog (Enter) -> **Image1.tif** on the Desktop, 70,754,726 B.
+  Copy out via qemu-nbd as before.
+* clickwin3.exe chk <text> reads a checkbox state; clickc <text> sends
+  WM_LBUTTONDOWN/UP to the control (clickwin2/3 built from clickwin.c).
+
+### What a port needs (Ultron step 3), and what is still missing
+
+Known, verified:
+* the reference is 3 planes of 556 x 354 floats, packed, **VST domain** (the
+  unmixed scanner units: 1.19..6.48 this scan), carried by the host from the
+  scanner's statistics image (host FUN_10018390, 16-bit words, 8-bit source
+  expanded x257 via CONCAT11);
+* the six k come from the fade calculator (FUN_100192f0), DLL ctx+0x64..0x78;
+  the ramp is one min/max for all three channels;
+* level LUT = FUN_10016230(mode block, reference) - reproduced bit-exactly in
+  mode 6.
+
+NOT known yet:
+* how the scanner's metering blocks (nkfilm `meter_frame` returns exposure
+  numbers per our README) map onto this 354x556 x3 float reference - i.e. which
+  scanner pass produces the statistics image and at which exposure/gain it is
+  taken.  The host only carries it from the driver; nothing in the DLL or the
+  host computes it from the image pixels.
+* the exact input the 0x0b unmix stage is fed (see section 4).
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -2016,7 +2169,11 @@ rocA's unmixed B (mean 1.69) sits at the bottom of the live ramp 0.88..5.43.
   full scan): the live reference dumped at FUN_10016230 entry reproduces the
   live ramp and LUT in mode 6 to 0.1-0.3 % of full scale, but the live reference
   is NOT rocA-derived (means 2.28/1.91/4.09 vs 2.04/1.24/1.59) and the chain on
-  rocA with it sends B to zero - see the 12:45-12:58 section.
+  rocA with it sends B to zero - see the 12:45-12:58 section.  **Resolved 13:48**:
+  with the full 3x354x556 dump the LUT is bit-exact (0.0000), and the same-scan
+  image rocC (saved from that scan) does NOT come out of the chain on its own
+  pixels (43.7/14.5/0 vs 104.8/110.6/116.0) - the gap is upstream of the level
+  stage; see the 13:00-13:48 section.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
   0..10?  **Answered 2026-12-29 11:12 (live sweep, attachdbg15 watch): gain =
   slider / 5 - 3 -> 0.6, 5 -> 1.0, 10 -> 2.0; slider 0 makes no call and the gain
