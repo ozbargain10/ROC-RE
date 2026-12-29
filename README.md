@@ -1,39 +1,130 @@
-# roc-re - Digital ROC reverse-engineering workspace (set up 2026-12-28)
+# ROC-RE
 
-Read `ROC.md` first: what is known, what is on disk, the plan.
+Reverse engineering notes for **Digital ROC** (Recover Original Colour), the
+film-fading correction in Nikon Scan 4.
 
-Status (2026-12-29): the ROC maths is fully specified and verified against the
-live DLL (gain, six cross-channel coefficients, unmix, VST inlut builder,
-level LUT builder - the chain reproduces a real 16-bit scan to 0.013 of 65535).
-It is **not portable**: the level LUT is built from a per-scan normalisation
-reference that Nikon Scan's host produces from its own internal preview image
-(`CFrescoPreviewMaidImage`, Strato), which nkscan cannot obtain.  `nkfilm`
-ships an approximate ROC (`nkfilm/roc.py`) instead.  `docs/rocpair_preview.jpg`
-shows the controlled ROC 0 / ROC 5 pair (rocA | rocB | difference x2).
+Digital ROC is one of the three ASF filters Nikon Scan 4 applies host-side:
+Digital ICE (dust), Digital GEM (grain) and Digital ROC (fading colour). The
+maths is not documented and the software is long discontinued. This repository
+records what `DRAGNKL1.dll` and its host actually do, measured against a
+running Nikon Scan and a real LS-4000 - the sibling repository
+[GEM-RE](https://github.com/ozbargain10/GEM-RE) does the same for Digital GEM,
+and the DLL, the Wine harness and the VM described there are the tools used
+here.
 
-The live machine dumps the analysis scripts use are in `live23/` and `live24/`;
-`captures/` (the 70 MB TIFFs) was deleted after the work - see ROC.md for their
-sha256 and how they were captured.
+| | |
+|---|---|
+| Target | `DRAGNKL1.dll` 4.0.3 (Windows x86) and the host `NikonScan4.ds`; scanner Nikon LS-4000 ED (IEEE 1394) |
+| Method | objdump and Ghidra 11.3.2; a Wine 32-bit harness calling the DLL's own functions; a Windows 7 VM with Nikon Scan and the scanner passed through, with an attach debugger that dumps the DLL's buffers at chosen call sites |
+| Status | **ROC is fully specified and verified** against the live DLL: the whole chain reproduces a real 16-bit scan to 0.013 of 65535. It is **not portable**: one input, the level stage's normalisation reference, is a picture Nikon Scan's host builds inside itself and nkscan cannot obtain. `nkfilm/roc.py` carries an approximate ROC (percentile-based, not this algorithm) |
 
-Contents:
-- `ROC.md`             state of knowledge + plan
-- `win403/`            Windows 4.0.3 installer, EN user, partial extraction
-  - `Nikon Scan 4/EN/Disk1..8`, `data*.cab` / `data*.hdr`  (InstallShield)
-  - `extracted/`, `ex1/`  data1.cab payloads (unshield; the later volumes
-    cannot be opened by unshield - multi-volume cabinet)
-  The binaries to work with are NOT here: they are in the Wine prefix
-  (`gem-re/wine32/.../DRAGNKL1.dll`) and the Ghidra project for
-  `NikonScan4.ds`.
+## What is here
 
-Related directories:
-- `~/AIWorkspace/nikonscan-mac/`   Mac build recovered 2026-12-28 19:43
-  - `macvol.hfs`                   HFS volume carved from the ISO tail
-  - `mac_installer_classic.bin`    the Mac Installer VISE archive (EN)
-  - `mac_extracted/files/`         683 files: `DRAGNKL1` (PPC PEF, 707 KB),
-                                   `Nikon Scan 4 PI`, `ICENKNX2`, `DICE.shl`, ...
-  - `NS4.dsk` / `dsk/`             the classic installer disk image
-  - `hfsenv/`                      venv with machfs + installer-vise
-- `~/AIWorkspace/gem-re/`          GEM workspace (Ghidra, Wine, scans)
-- `~/AIWorkspace/gem-re/NikonScan403.iso`  Win 4.0.3 (ISO 9660) + Mac 4.0.2
-                                   (HFS, tail at 153,372,160)
-- `~/AIWorkspace/nkscan-film/`     the port; `GEM.md` has the GEM record
+- **[ROC.md](ROC.md)** - the working record, in date order: every measurement,
+  every dead end, with the address, the function and the numbers. The final
+  state is in the sections from 12:45 (13:00-17:25 AEDT 29 Dec) and summarised
+  in [PROGRESS.md](PROGRESS.md).
+- **[PROGRESS.md](PROGRESS.md)** - the restart point: what is verified, where
+  the live data for each claim is, what was ruled out, what is still open.
+- **[analysis/](analysis/)** - the host-only scripts (30 of them) that measure
+  the pair, rebuild the DLL models and check them against the live dumps.
+  [analysis/README.md](analysis/README.md) lists them.
+- **[live23/](live23/), [live24/](live24/)** - live dumps from two Nikon Scan
+  scans: the 256x256 statistic, the 256/channel noise table, the VST inlut, the
+  level LUT and context, the 3 x 556 x 354 normalisation reference, and 229
+  raw 16-bit block pairs with the DLL's own output for each.
+- **[docs/](docs/)** - the Nikon Scan 4 reference manual sections that matter
+  (the ROC slider, the Enable Post Processing gate, the per-scanner options),
+  and `rocpair_preview.jpg`: the controlled ROC 0 / ROC 5 pair (rocA | rocB |
+  difference x2).
+- The harness and the VM are in [GEM-RE](https://github.com/ozbargain10/GEM-RE):
+  `harness/probe108.c`-`probe119.c` drive the level and inlut functions, and
+  `attachdbg14.c`-`attachdbg24.c` are the live probes.
+
+## The short version
+
+ROC is a per-scan **film-fade correction**, not a fixed filter. The DLL's
+opcode 0x0b stage (`Apply ROC then Build and Apply Localcolor and Hist leveling
+LUTs` in its own stage name) runs four steps: a VST input curve, a cross-channel
+unmix, and a per-channel auto-level that is keyed to a reference image.
+
+1. **Input curve.** Each 16-bit value goes through a VST LUT at `ctx+0x2940`,
+   built by `FUN_100183a0` as a trapezoid integral of `1/(noise(v) * f9^2)`
+   from a 256-value per-channel noise table. The noise table is
+   `FUN_10017140` over a 256 x 256 level-by-deviation statistic, which
+   `FUN_100199e0` accumulates from the per-block measure records
+   (`FUN_1001a600`: level = `FUN_10012980`, a 16x16 sine-windowed sum; weight
+   `(1 - sqrt(coherence))^2`).
+2. **Unmix.** `FUN_10016830` removes colour leakage between channels with six
+   coefficients `ctx+0x64..0x78`: `outR = (yR - k4*yB - k0*yG) * nR`, likewise
+   G and B, on the VST-domain value. The coefficients come from the fade stage
+   `FUN_100192f0` (opcode 5, "Determine Fade Correction Color Leakage
+   Values"), which runs **only on a full scan, never on a preview**.
+3. **Gain.** The slider is `SetROCAdjustment(v)` (`0x1000daf0`), a single
+   store to `0x1032ae44`; the coefficients scale by `v`, and **gain = slider /
+   5** (slider 3 -> 0.6, 5 -> 1.0, 10 -> 2.0). Slider 0 does not call the
+   setter at all, so a fresh process starts at 0.
+4. **Level.** `FUN_10016230` builds a global ramp (min, max) and three 65536
+   entry LUTs from a reference image - 3 x 556 x 354 floats in VST domain -
+   supplied by the host; `FUN_100156a0` maps a value to
+   `t = (y - min) * 65535 / (max - min)`, clips, and interpolates.
+
+Verified, on live data from a real scan:
+
+| what | result |
+|---|---|
+| statistic -> noise table (`FUN_10017140`) | 0 of 768 cells differ |
+| noise table -> inlut (`FUN_100183a0`) | 196608 of 196608 floats identical |
+| reference -> level LUT (`FUN_10016230`) | identical on all 196608 floats |
+| the whole chain on 229 real 16-bit block pairs, with the DLL's own output | max error 0.013 of 65535 |
+| the unmix on a live row | exact to 3.7e-7 |
+
+The controlled pair (one frame, GEM 0, ROC 0 vs ROC 5, same session) is a
+modest colour shift, not the strong lift an earlier two-scan comparison
+suggested: R -4.8 %, G +6.3 %, B +2.4 %, with blacks crushed to about 16 and
+the highlights trimmed - an auto-levels curve with the unmix folded in. The
+earlier "ROC oracle" (`gem0` -> `gx0` of 25 Dec) turned out to be first-scan
+state, not ROC.
+
+## Why it is not in nkscan
+
+Everything above is known exactly except **where the reference image comes
+from**. The host passes it to the DLL with `DRAGSetStatisticsImageInfo`; the
+object is an `IStratoDataSource` whose concrete class is created by the
+`IStratoManager` factory and lives in `STRATO3.DLL` - Nikon Scan's internal
+preview image (`CFrescoPreviewMaidImage`, a Strato data-notification code
+0x8001). It is not a function of the frame nkscan can scan:
+
+- nkscan metering prescan (patched to dump its planes) - r 0.02..0.11,
+- prescan / 500 dpi / 4000 dpi downscaled to 354 x 556, raw, log, VST - best 0.31,
+- a sliding search over 216 scale/orientation variants - best 0.56, no peak,
+- the unit's own dpi ladder (333 / 363 / 400, the reference's own sampling
+  density) - best 0.12,
+- scanner read-out records 80h (histogram), 8Ch, 8Dh - none carries a raster.
+
+So a non-Nikon implementation can reproduce every stage but the level LUT's
+reference, and with the reference absent the level stage (the visible part of
+ROC) cannot run. The routes that remain are recorded in
+[PROGRESS.md](PROGRESS.md): a SCSI trace of Nikon Scan's own scan, the Strato3
+plugin, or replaying a recorded session to use Nikon Scan as an oracle.
+
+`nkfilm/roc.py` therefore ships an approximate ROC (a per-channel percentile
+normalisation, modelled on nkcolor's), clearly labelled approximate, and
+`nkfilm/gem.py` does not use the ROC machinery.
+
+## Not included
+
+No Nikon code, no binaries, no decompiler output. The addresses and function
+names quoted in the notes are from our own disassembly; nothing from the
+binaries is redistributed.
+
+## Related
+
+- [GEM-RE](https://github.com/ozbargain10/GEM-RE) - Digital GEM, the grain
+  reduction; the harness, the VM setup and the DLL analysis machinery.
+- [nkscan](https://github.com/activexray/nkscan) - the open-source Coolscan
+  driver the scanner is driven with on Linux.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
