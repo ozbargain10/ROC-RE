@@ -22,8 +22,8 @@ here.
 
 - **[ROC.md](ROC.md)** - the working record, in date order: every measurement,
   every dead end, with the address, the function and the numbers. The final
-  state is in the sections from 12:45 (13:00-17:25 AEDT 29 Dec) and summarised
-  in [PROGRESS.md](PROGRESS.md).
+  state is in the sections dated 12:45 onwards on 29 Dec; the distilled answer
+  is [PROGRESS.md](PROGRESS.md).
 - **[PROGRESS.md](PROGRESS.md)** - the restart point: what is verified, where
   the live data for each claim is, what was ruled out, what is still open.
 - **[analysis/](analysis/)** - the host-only scripts (30 of them) that measure
@@ -33,10 +33,10 @@ here.
   scans: the 256x256 statistic, the 256/channel noise table, the VST inlut, the
   level LUT and context, the 3 x 556 x 354 normalisation reference, and 229
   raw 16-bit block pairs with the DLL's own output for each.
-- **[docs/](docs/)** - the Nikon Scan 4 reference manual sections that matter
-  (the ROC slider, the Enable Post Processing gate, the per-scanner options),
-  and `rocpair_preview.jpg`: the controlled ROC 0 / ROC 5 pair (rocA | rocB |
-  difference x2).
+- **[docs/](docs/)** - the Nikon Scan 4 Reference Manual (the pages on the
+  Digital ICE4 palette: the ROC slider, the Enable Post Processing gate, the
+  per-scanner options), and `rocpair_preview.jpg`: the controlled ROC 0 /
+  ROC 5 pair (rocA | rocB | difference x2).
 - The harness and the VM are in [GEM-RE](https://github.com/ozbargain10/GEM-RE):
   `harness/probe108.c`-`probe119.c` drive the level and inlut functions, and
   `attachdbg14.c`-`attachdbg24.c` are the live probes.
@@ -45,8 +45,9 @@ here.
 
 ROC is a per-scan **film-fade correction**, not a fixed filter. The DLL's
 opcode 0x0b stage (`Apply ROC then Build and Apply Localcolor and Hist leveling
-LUTs` in its own stage name) runs four steps: a VST input curve, a cross-channel
-unmix, and a per-channel auto-level that is keyed to a reference image.
+LUTs` in its own stage name) runs three transforms in sequence: a VST input
+curve, a cross-channel unmix, and a per-channel auto-level keyed to a
+reference image.
 
 1. **Input curve.** Each 16-bit value goes through a VST LUT at `ctx+0x2940`,
    built by `FUN_100183a0` as a trapezoid integral of `1/(noise(v) * f9^2)`
