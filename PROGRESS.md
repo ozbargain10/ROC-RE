@@ -77,9 +77,11 @@ The class lives in `STRATO3.DLL`. The host copies rows through `FUN_10018390`.
 The ways to obtain the reference outside Nikon Scan, in the order worth
 trying:
 
-1. **SCSI trace of Nikon Scan's own scan** - an ETW trace of `sbp2port` inside
-   the VM; the CDB and payload of the read that becomes the preview image names
-   the command, and nkscan issues the same one.
+1. ~~SCSI trace of Nikon Scan's own scan~~ - TRIED, CLOSED. The StorPort
+   provider logs nothing for a FireWire device; the SBP2 provider
+   {6710597f-...} captures 1516 events for Preview and 6238 for Scan, but
+   only fixed-shape WPP records (16/20/40 bytes) with no CDB, LBA or
+   transfer length. See ROC.md, Test A.
 2. **STRATO3.DLL** - decompile the producer of the Maid image; it may be a
    plain downscale of data the scanner already sends.
 3. **Replay scanner** - a fake SCSI target replaying a recorded session so
