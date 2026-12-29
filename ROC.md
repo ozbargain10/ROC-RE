@@ -1855,6 +1855,14 @@ right.
   (probe108, see the section above): the leveling does move colour by tens
   of per cent, but from the op-0x06 reference it lifts G and B too and does
   not reproduce gem0 -> gx0 - the host's reference block is still missing.
+* Does the DLL model reproduce the controlled pair rocA -> rocB?
+  **Tested 2026-12-29 12:26-12:40 (Wine harness, probe111/112): NO.**  The
+  0x0b chain with the live k and a FUN_10016230 LUT built from a rocA-derived
+  reference misses rocB in every variant (mean abs 26.8/20.5/18.1 crop-ref,
+  18.1/25.2/14.1 full-frame ref, against a null of 18.9/25.0/18.5).  The
+  failing half is the level LUT: the harness ramp is 0.29..4.14 VST units, the
+  live preview ramp 2.34..11.22.  A live LUT dump at a rocB-type scan has not
+  been taken.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
   0..10?  **Answered 2026-12-29 11:12 (live sweep, attachdbg15 watch): gain =
   slider / 5 - 3 -> 0.6, 5 -> 1.0, 10 -> 2.0; slider 0 makes no call and the gain
