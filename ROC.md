@@ -1,7 +1,8 @@
 # Digital ROC - state of knowledge
 
-Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:10 AEDT,
-closed out at 02:09-02:10 AEDT (see the Close-out section before Open questions).
+Set up 2026-12-28 19:45 AEDT.  Worked 2026-12-28 20:00 - 2026-12-29 02:10 AEDT
+(closed out 02:09-02:10), and again 2026-12-29 10:20-11:15 AEDT - live preview
+measurement (RAM), then the ROC gain sweep and the fade stage.
 
 ## What ROC is
 
@@ -1546,6 +1547,95 @@ Tools added this session (host side): GEM-RE/harness/attachdbg14.c/.exe, clickwi
 (window finder / real-click / trackbar / checkbox helper), gem-re/up/p*.bat (p5 log post,
 p11 window dump, p13 btn, p15 preview click, p16 pp tick, p17 tb list, p18 gem 0).
 
+## ROC gain sweep and the fade stage - 2026-12-29 10:46-11:12 AEDT (attachdbg15/16, VM, preview + one full scan)
+
+The 10:46 brief: why are the six k zero at a live ROC 5, and is ROC inert in this host.
+
+VM started with ./vm.sh start (03:00.0 already vfio-pci).  Nikon Scan launched from
+"C:\\Program Files\\Nikon\\NkScan4\\Nikon Scan.exe".  PP was OFF again on this boot
+(clickwin press "Enable Post Processing": check before=0, after the ShowWindow+click check
+after=1).  Digital ROC (trackbar max 10) pos 5, Digital GEM (max 4) pos 3 -> GEM set to 0.
+
+New tools: GEM-RE/harness/attachdbg15.c (read / watch / bp FUN_100192f0), attachdbg16.c
+(bp on any RVA, logs args).  Every result was POSTed inline by the tool before any file was
+written; /tmp/up.log shows POST rocwatch_roc{0,3,5,10,9}.txt, dbg15_f1/f2.txt,
+rocgain_postscan.txt -> 200.  Files in gem-re/up/.
+
+### 1. Slider -> gain (preview, PP on): gain = slider / 5
+
+Method: clickwin tset 10 <pos>; real mouse click on the Preview button (144,465); then
+attachdbg15 watch <tag> 75000, polling base+0x32ae44 and ctx+0x64..0x78 every 50 ms and
+logging each change.  The change lands ~32.2 s after the Preview click (during processing).
+
+| slider set | gain at t=0 (stale) | gain during the preview | six k |
+|---|---:|---:|---|
+| 5 (first read, 10:49) | 0 (process fresh) | 1.0 (at the 0x0b hit) | 0 0 0 0 0 0 |
+| 0 | 1.0 (from 5) | **unchanged 1.0** | 0 0 0 0 0 0 |
+| 3 | 1.0 | **0.6** (t=32261 ms) | 0 0 0 0 0 0 |
+| 5 | 0.6 | **1.0** (t=32198 ms) | 0 0 0 0 0 0 |
+| 10 | 1.0 | **2.0** (t=32261 ms; 0 at 32199 then 2) | 0 0 0 0 0 0 |
+| 0 (again) | 2.0 (from 10) | **unchanged 2.0** | 0 0 0 0 0 0 |
+
+So the gain is 0.2 per slider notch: 3 -> 0.6, 5 -> 1.0, 10 -> 2.0.  At slider 0 the host
+does NOT call SetROCAdjustment - the gain keeps the last value (1 after 5, 2 after 10), so
+on a fresh process slider 0 would leave gain 0.  (rocwatch_roc0.txt on disk is the second
+run; the first run's identical-to-format text - t=0 gain=1, changes=1 - was overwritten.)
+
+The six k were 0 at every slider setting in preview - so k is not a function of the gain.
+
+### 2. FUN_100192f0 in a preview: NEVER CALLED
+
+attachdbg15 bp f1 150 (breakpoint base+0x192f0, orig byte 0x8b), started before a Preview
+at slider 5: 0 hits in 150 s (the preview itself took ~40 s).  dbg15_f1.txt:
+"timeout secs=150 hits=0".  The preview path does not run the fade-coefficient stage
+(opcode 0x05 of FUN_1000dca0, whose last-block call is FUN_100192f0).
+
+### 3. FUN_100192f0 in a full scan: ONE CALL, writes NON-ZERO k
+
+attachdbg15 bp f2 240 armed, then clickwin mc 224 465 (the Scan button, rect 201,442-248,489;
+the Preview button is 121,442-168,489).  Progress: "Acquiring scan".  dbg15_f2.txt:
+
+    hit 1 ENTRY FUN_100192f0 tid=2308 ret=0298ef6a
+      param_1=029f9390 param_2(ctx)=02cab360 param_3=02caae20 *param_3=6
+      param_1 floats +00..+1c: 13391.3574 8901.82324 11052.3818 19369.0352 18665.166 19029.7617
+      k BEFORE: 0 0 0 0 0 0
+      counter base+7ed1c=51972 target=51972 mode=6
+      RETURN @0298ef6a: k AFTER: 0.0722402483 0.0734758675 0.0674366578 0.100604668 0.0457545705 0.0777619854
+
+(param_1 holds 3 numerators and 3 denominators: 13391.36/19369.04 = 0.6914,
+8901.82/18665.17 = 0.4769, 11052.38/19029.76 = 0.5808 - the ratios FUN_100192f0 turns into
+the six k with the mode-6 table row.)
+
+So **k = 0 in a preview is not because r_i = 0: the writer is never invoked there.**
+When it is invoked (last block of the scan, counter == target) it writes six non-zero k.
+
+After the scan (attachdbg15 read postscan): mode 6, gain 1, the six k above, scaled k
+identical, d-terms 1.54147029 1.57225764 3.45190763 4.09149313 5.1235218 7.54691124,
+ramp 1.15894389 (x3) .. 6.91720581 (x3), block counter = target = 92131.  (Preview at the
+same slider had d 1.92004216 1.80243552 3.77577353 5.67310286 5.96408987 8.78682518 and
+ramp 1.80731 .. 8.78683 - the reference statistics differ between the preview and the
+scanned frame.)
+
+After the scan the Progress window showed "No scanning items" and a further Preview click
+did not start a new preview (the watch at slider 9 saw no state change); the
+preview-after-scan case was therefore not tested.
+
+### 4. Verdict
+
+* **ROC is NOT inert in this host.**  With PP on the slider sets gain = slider/5 when a
+  preview runs (3 -> 0.6, 5 -> 1.0, 10 -> 2.0; slider 0 makes no call and leaves the stale
+  gain), and a full scan runs the fade-coefficient stage: FUN_100192f0 is called at its end
+  and writes six non-zero k that the 0x0b level stage then uses.
+* **In a preview the ROC effect is level-LUT only**: 0x05 never runs, the six k stay at the
+  zeros left by the reset, and the 0x0b stage is the level LUT on the ROC-unmixed reference
+  (10:21 section).  That is why every preview measurement showed k = 0 at ROC 5.
+* **gem0 -> gx0 stays NOT a ROC oracle.**  gem0 is the 25 Dec 00:24:01 first scan of the
+  session; the other twelve files are 00:41-01:17.  The ROC stage is now known to be live in
+  a scan - so the difference must come from the other things that changed at that first
+  scan: first scan after launch (the fade/statistics state is per scan, see the differing
+  d-terms and ramp between preview and scan), auto-exposure, film type, level settings.
+  A controlled ROC 0 vs ROC 5 scan pair is still not on disk.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -1579,10 +1669,11 @@ p11 window dump, p13 btn, p15 preview click, p16 pp tick, p17 tb list, p18 gem 0
   of per cent, but from the op-0x06 reference it lifts G and B too and does
   not reproduce gem0 -> gx0 - the host's reference block is still missing.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
-  0..10?  **First reading 2026-12-29 (live attach, palette default 5): the
-  gain word at base+32ae44 is ~0.00988** (console screenshot; confirm from
-  C:\drag\xform13.log when harvested).  Slider 0 and 10 still unmapped - two
-  more live stops with the palette moved would give the curve.
+  0..10?  **Answered 2026-12-29 11:12 (live sweep, attachdbg15 watch): gain =
+  slider / 5 - 3 -> 0.6, 5 -> 1.0, 10 -> 2.0; slider 0 makes no call and the gain
+  keeps its last value.**  The earlier ~0.00988 was an eye-read slip.  In a preview
+  the six k stay 0 (the fade stage does not run there); in a full scan they are
+  written non-zero - see the 10:46-11:12 section.
 * Is the ROC value stored in an exported .set file (Settings > Export
   Settings...)?  **Parsed 2026-12-29:** the .set holds the Tool Chest export -
   GUID sections + a tagged record chain whose only bulk payload is the three
