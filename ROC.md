@@ -2479,6 +2479,115 @@ FUN_10017140 (stat -> 256/ch noise table) is a quantile-window walk:
 Probe/files: `GEM-RE/harness/probe117.c`; `records_measure.bin`,
 `n2d_measure.bin`, `src_seen.bin`, `records.bin`, `p124m6.log`.
 
+## FUN_10017140 and FUN_100183a0 turned into portable models - 2026-12-29 14:25-15:00 AEDT
+
+Ultron 14:25 goal: finish FUN_10017140 (stat -> 256/ch noise table) from the
+asm, test against noisetab2.bin, then FUN_100183a0 against invst_rebuilt.bin,
+fix the harness geometry, and answer the port-feasibility question.
+
+### 1. Harness geometry fixed
+
+`info.bin` crop is 1469x2275 but `src_rocC_x257.bin` had been written 1456x2288,
+so the DLL read a sheared image (short read in the log).  Regenerated
+`src_rocC_x257.bin` from rocC.tif at X0 252, Y0 350, 1469x2275, x257 (20051850
+bytes) and re-ran probe117 (p125m6.log): no `short src read`, ctx
+0x38=43297.73 0x3c=11558.77 0x40=54217.30 0x44=54416.37 0x48=5779.38 (non-zero
+now), nblocks 12922, noisetab2 ch0 87..97, inlut rebuilt R[65535]=3.3498.
+Harness own output (its own inlut + its own level LUT) vs rocC:
+mean 42.77/4.19/0.00, RMS 67.3/118.0/129.1 - the harness inlut is not the
+live one (the trimmed stat of a crop).
+
+### 2. FUN_10017140 -> noise table: BIT-EXACT
+
+Model: `roc-re/analysis/17_f17140_model.py` (literal transcription, labels from
+the asm).  Verified: **max|diff| 0, 0 of 768 cells** against both
+`noisetab_sheared.bin` (old n2d) and `noisetab2.bin` (p125 n2d).
+
+Algorithm (per channel, T[row=deviation][col=level]):
+* colsum[i] = sum over rows of T[.][i] (float32 stored); total = sum.
+* first/last nonzero column; lo = f32(0.1*total*0.5); hi = f32(that*1.2).
+* per column j = first..last: two arms X (left) and Y (right), both start
+  colsum[j], l=r=j.  Repeat:
+  - if l==first -> left done; if r==last -> right done
+  - both done -> store (l,r)
+  - neither done: if Y > X grow left (X += colsum[--l]) else grow right
+    (Y += colsum[++r]); after a growth: sum < lo -> continue;
+    lo <= sum < hi -> mark that side done; sum >= hi -> undo the step,
+    mark that side done
+  - left done, right active: if 0.9X >= Y -> Y vs X compare: Y > X -> undo
+    right step, right done; else grow right.  If 0.9X < Y: 1.1X > Y ->
+    right done; else as above.
+  - symmetric block when right done.
+* marking: for j in first..last: S = sum colsum[l..r]; skip if
+  (l==first or r==last) and 0.02*total > S; row = ftol(moment/S) where
+  moment = sum over rows of row*T[row][l..r] (1 if 0); label[row][j] = 1;
+  track min/max marked column and their rows.
+* fill: row of max marked column, columns max+1..255; row of min marked
+  column, columns 0..min-1 (or just column 0 when min==1).
+* noise[ch][j] = first marked row scanning from row 0.
+Constants: 0.1 (0x10069200), 0.5 (0x10059b84), 255 (0x10059c38), 1.2
+(0x10059c68), doubles 0.9 (0x10059c60), 1.1 (0x10059c58), 0.02 (0x10059c50),
+mark byte 0x01 (0x1006921c), 1/255 = 0.00392156886 (0x10059b68).
+
+### 3. FUN_100176b0 + FUN_100183a0 -> inlut
+
+Model: `roc-re/analysis/19_build_lut.py`.
+* FUN_100176b0(ch, x, ctx): xc = clamp(x, ctx48, ctx44); t = 255*(xc-ctx48)/
+  (ctx44-ctx48) (1.0 if equal); i0 = trunc(t), i1 = min(i0+1,255), frac =
+  t-i0; return (noise[ch][i0]*(1-frac) + noise[ch][i1]*frac) * (1/255) * ctx40.
+* FUN_100183a0: per channel f9 = ftol(ST0)*(1/499)*ST0 (ST0 = x87 leftover at
+  the call site - THE one free scale); f(v) = 1/(FUN_100176b0(ch,v)*f9*f9)
+  (1.0 if zero); LUT[0]=0, LUT[v] = (f(v-1)+f(v))/2 + LUT[v-1] (f(0) included
+  in the v=1 trapezoid); ctx+0x58+4ch = 49150/LUT[65535]; ctx+0x4c+4ch = 1/that.
+* NOTE the noise is NOT squared with f9: f = 1/(noise * f9^2) -> LUT ~
+  sum 1/noise.  (A first reading of the decomp that squared the noise gave a
+  2x ratio drift; the implied-noise curve settled it.)
+* Model vs invst_rebuilt.bin (p125 run, f9=1): ratio constant over the whole
+  LUT: 1.004385 / 0.993866 / 1.014915 (min..max spread 0.001) -> the only
+  difference is the direct call's f9 (ST0 leftover ~22), i.e. per-channel
+  scale ~1.0.
+* ctx+0x58 at f9=1: 14598 / 17905 / 29473.
+
+### 4. Chain re-score with a model-built inlut
+
+Model inlut (p125 noise table, f9=1) scaled per channel to the live dbg19 inlut
+(median ratio 1.548 / 3.282 / 5.771, spread 12 %, 10 %, 15 % - the shapes do
+not agree because the harness noise table comes from a 1/4-subsampled crop of
+one scan, the live one from a whole frame): chain(rocC*257, model inlut, K18,
+dbg18 level LUT) -> mean 95.5/130.9/137.7, RMS 26.7/45.1/44.8; live inlut
+same chain: RMS 9.46/14.17/16.38.  The model chain is exact at the function
+level; the gap is the noise table, i.e. the live stat (needs the live dump).
+
+### 5. Port feasibility (static)
+
+* LEVEL (rec[1]) comes from FUN_10012980: per block per channel
+  mean = sum(256 u16)*1/256 (0x10059bd4 = 0.00390625); tmp[i] = (pix[i]-mean)
+  * DAT_1032a620[i]; out[i] = DAT_1032aa20[i]*mean; FUN_1001f4e0 (16x16
+  transform: 16 row calls FUN_1001e7e0 then 16 column calls FUN_1001ed60) ->
+  FUN_1001b620 (packs the 17x17 coefficient set); level = mean * 1/256 again.
+  The transform is the same 16x16 block family nkfilm's gem.py already has
+  (TILE 16, HOP 8, window, real FFT, 17x17 magnitude grid).
+  NOT yet pinned: which block each record index is (plain row-major 91x142
+  block means correlate only -0.39/0.49/0.15 with rec[1]; the level is also
+  written as DAT_1007a2ec = DAT_1007cac8 + DAT_1007ca48, two output arrays).
+  Needs one dump of those arrays + the block loop order.
+* NOISE (rec[2]) comes from FUN_1001a600 over the 17x17 per-bin complex pairs
+  (param_2, 0x242 bins), with the validity mask from FUN_1001a070 (counts
+  pixels against ctx thresholds, stored at DAT_1007af10/1007af28) and the
+  3-channel cross-terms (the six sums B8, F6, BC, 50, F8, F7).  Per block it
+  needs: the 17x17 spectra of all three channels, the mask, and the 6
+  regression constants (clamped at 0.3/0.25/0.4/0.35, 0x10059cb8..0x10059c4c).
+  nkfilm can produce the spectra (same transform) but not yet the mask
+  thresholds or the packed layout.
+* WEIGHT (rec[5]) = (1 - sqrt(coherence))^2, coherence from those six sums -
+  same step.
+* VERDICT: the stat->table->inlut half of the chain is a day's port (pure
+  arithmetic).  The stat-filling half needs the 16x16 transform constants
+  nkfilm already has plus three details it does not: the packed real-FFT
+  layout (GEM.md section 7 open item), the FUN_1001a070 mask thresholds, and
+  the exact level = f(two arrays) relation.  Until those three are pinned,
+  a port cannot reproduce the live inlut from its own blocks.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
