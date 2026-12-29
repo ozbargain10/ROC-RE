@@ -3230,3 +3230,75 @@ src/nkcolor/nikon/roc.py, MIT): per-channel 4096-bin histogram, percentiles
 0.2 %/50 %/99.8 % mapped to the medians of the three channels, blended by
 level 0..10.  Clearly labelled approximate in its docstring and in GEM.md.
 Test added (51 tests pass).  ROC item closed.
+
+## 17:10-17:25 AEDT - the f9 scale: FUN_10018010 / FUN_1001a210 transcribed, noise-table path fails at every f9
+
+Host only, no scanner.  DRAGNKL1.dll asm read with objdump (image base
+0x10001000: .text/.rdata/.data from the PE headers) - the constants:
+
+| addr | value | use |
+|---|---|---|
+| 0x10059c84 | f32 0.002004008 | 1/499 |
+| 0x10069260 | f32 0.4 | sqrt argument |
+| 0x10059c80 | f32 0.003472222 | 1/288 (phase B column blend) |
+| 0x10069204 | f32 0.05 | 0.05 * column total, x 1.2 at 0x10059c68 |
+| 0x10059c60 / 0x10059c58 | f64 0.9 / 1.1 | the FUN_10017140-style window test |
+| 0x10006fb8 | - | float->int, truncating (fldcw 0x0C00 + fistp) |
+| 0x1006921c / 20 / 22 | bytes 0x01 / 0x04 / 0x08 | the three labels |
+
+### FUN_100183a0 (f9) - 0x100183b6..0x10018408
+
+`f9 = n_int * (1/499) * sqrt(0.4 * ctx[0x2c])`, `f9^2 = f32(f9*f9)`;
+`n_int = (int)table[ch*289] & 0xffff` with the 3 x 289 table at 0x100bf520.
+The table is written only at 0x10018340.  Solved live n_int: 225/225/238
+(p119, ctx2c 13.0118) and 259/288/286 (dbg23, ctx2c 17.740).
+
+### FUN_1001a210 (ctx[0x2c]) - 0x1001a210
+
+`if (param_4) ctx[0x2c] = 0.0f`.  Weighted variant (param_5 != 0): per channel
+with `strength[ch] > 0`, max over the 289 records (20 bytes each, value at
++0xc, stride 5 floats) of `(1.0f/strength[ch]) * value`.  Unweighted: the plain
+max over all 3*289 records.  Nothing quantised.
+
+### FUN_10018010 (fills 0x100bf520) - 0x10018010..0x10018393
+
+NOT a count histogram.  A 289-column x 500-row label raster per channel
+(0x23474 = 500*289 bytes, row stride 0x121), three labels 0x01/0x04/0x08:
+
+- phase A 0x100180b6..0x100181ca: from the input labels (rows from
+  rect+0x908..0x90c) compute a mean row per column, clamp 1..288 (cmp 0x121,
+  mov 0x120), write label 0x04 at `(500*ch + row) * 289 + col`.
+- phase B 0x100181d0..0x100182cd: per column walk up from there counting the
+  distance to the next 0x04 and the next 0x01 (500 steps max), blend them as
+  `(col/288)*d04 + ((288-col)/288)*d01 + 0.5`, truncate, write label 0x08 at
+  `500*ch + that`.
+- readout 0x10018317..0x1001838a: `table[ch][col] = (float)r` for the LAST
+  row r in 0..499 (cmp 0x1f4) whose label is 0x08.
+
+So n_int = table[ch][0], the ridge row for corner bin (0,0) of the 17x17 grid.
+Because FUN_10019bf0 bins `b = floor(sqrt(mag/grain)/(sqrt(0.4*ctx2c)/499)+0.5)`,
+f9 = sqrt(mag0 / grain_strength).
+
+### Validation
+
+Only dump of 0x100bf520: `gem-re/wine32/drive_c/drag/tab_bf520.bin` (3 x 289,
+266..355, probe83, 27 Dec 00:16, no surviving log of its input).  No live dump
+carries the table.  The producer chain (FUN_1001a2f0 -> FUN_10019bf0 ->
+FUN_10019e50 -> FUN_10017820 -> FUN_10018010) is not ported; FUN_10017820 is
+the 289-column FUN_10017140 water-fill with a 0.05/0.06 window and the 0.9/1.1
+tests - about 480 decompiled lines.
+
+### The gate at every admissible f9 (nt_gate_f9.py)
+
+f9^2 <= 0.4*ctx2c by construction (n_int <= 499).  f1 |F| ratios / g0 ladder:
+
+| f9^2 | f1 R/G/B | g0 ladder R, G, B |
+|---|---|---|
+| 1.06/1.06/1.19 | 6.88 / 12.87 / 22.17 | 1.46..3.64, 1.45..3.86, 1.40..3.54 |
+| 1.90/2.37/2.34 | 3.84 / 5.76 / 11.27 | 0.95..2.11, 1.04..2.00, 0.93..2.03 |
+| 5.20 (ceiling p119) | 1.40 / 2.62 / 5.07 | 0.50..1.09, 0.61..1.21, 0.62..1.07 |
+| 7.10 (ceiling dbg23) | 1.03 / 1.92 / 3.72 | 0.39..0.96, 0.47..1.05, 0.46..0.90 |
+
+No admissible f9 passes both gates: the ladder needs f9^2 ~2.6-3.5 and f1 needs
+~7-19.  VST_NOISE_TABLE stays False; nkfilm/dllmeasure.py now carries f9()/f92()
+(the formula) and GEM.md records the numbers.
