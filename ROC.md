@@ -3460,7 +3460,7 @@ scripts and tools in C:\drag; VM started with `vm.sh firewire-vm` (vfio-pci 03:0
 * 18:35 `shutdown /s /f /t 30`; vm.sh status "not running"; `vm.sh firewire-host` ->
   firewire_ohci owns 03:00.0, scanner visible to M90q.
 
-### Files on the guest disk (C:\drag) for the host harvest
+### Files on the guest disk (C:\drag)
 
 | file | bytes | phase |
 |---|---:|---|
@@ -3472,5 +3472,14 @@ scripts and tools in C:\drag; VM started with `vm.sh firewire-vm` (vfio-pci 03:0
 | scsi.etl | 8,192 | StorPort session, empty |
 | scsi.csv | 926 | header only |
 
-The CDB list is not in this note - it is decoded from the .etl/.csv files on the host after
-the qcow2 harvest.
+### Outcome (decoded on the host, 20:36 AEDT)
+
+The etl-parser refused the files (header buffer has saved_offset 0); the 8192-byte buffers
+were walked by hand instead - offset 72..saved, ChunkParser per buffer, WinTraceRecord
+user_data = WPP payload.  Counts: **sbp2.etl 1516 events** (ids 45,100,102,17,108,43,50,
+47,103,62,48), **sbp2scan.etl 6238** (plus 69,71).  Payload lengths are only 16, 20 or 40
+bytes - fixed-shape WPP records carrying no CDB, no LBA and no data length.
+
+So sbp2port's ETW does not log the command block: **the preview CDB cannot be recovered this
+way.  The guest SCSI-trace route is closed** - no further capture.  The dpi sweep (Test B)
+stays null.
