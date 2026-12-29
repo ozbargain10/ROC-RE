@@ -1820,6 +1820,157 @@ right.
   the LUT-to-LUT comparison against a live dump at the same scan; the earlier
   dump is from a preview and its scale does not match the harness domain.
 
+## The live reference dump and the LUT-to-LUT compare - 2026-12-29 12:45-12:58 AEDT (attachdbg17; one VM scan; host probe113)
+
+Ultron's step 2, with the reference itself.  One full Scan at ROC 5 / GEM 0 with
+breakpoints at FUN_10016230 entry (dumps the reference buffer) and
+FUN_100156a0 (ramp/LUT/ctx as dbg14).  Then the host harness on the dumped
+reference.
+
+### The run
+
+* VM started 12:29 (03:00.0 already vfio-pci).  Nikon Scan launched from
+  `C:\Program Files\Nikon\NkScan4\Nikon Scan.exe`; PP ticked (clickwin press
+  "Enable Post Processing", check 0 -> 1); ROC slider already 5; GEM 3 -> 0.
+* Preview once (VNC click 144,465): read after it - mode 6, gain 1, six k still 0,
+  d-terms 1.9849 1.7200 3.7155 5.8060 5.8606 8.6631, ramp 1.7339..8.6634.
+* attachdbg17 launched (pid 2312, base 028f0000), then Scan (click 224,465) at 12:50:48.
+  Block count after: 92131 of 92131 (scan complete).  No Save As; no new TIFF.
+* Fresh-boot snags: two stray "c:\drag\p44.bat" Run error dialogs blocked input
+  (closed with `closew.exe`); seed.tif could NOT be opened this boot ("The file
+  ... cannot be opened by Nikon Scan") - not needed, the scan runs without a disk
+  document and Save As is not used.  DBG17 files arrived at 12:51.
+* VM shut down: taskkill "Nikon Scan.exe" + shutdown /s /t 0 (p20.bat); qemu gone 12:58.
+
+### attachdbg17 (GEM-RE/harness/attachdbg17.c, new)
+
+Two breakpoints in the debugger-attach tool (same POST-first winsock rule as dbg14):
+* BLD = base+0x16230, FUN_10016230 entry.  On the first hit with ctx == base+0x32b360
+  it reads param_1 (the reference) 2,348,544 B and POSTs
+  `dbg17_ref.txt`, `dbg17_ref.bin`, `dbg17_bldctx.bin` (ctx[0..0x200] at entry).
+* LEV = base+0x156a0, first hit with first!=0, ctx == main ctx, ramp initialised:
+  POSTs `dbg17_sum.txt`, `dbg17_levellut.bin`, `dbg17_ctx.bin`, plus a re-read of the
+  same reference buffer at LUT time (`dbg17_ref_post.bin`, `dbg17_refpost.txt`),
+  then detaches.
+
+### What the live full scan shows (ROC 5, gain 1, GEM 0, mode 6)
+
+| | value |
+|---|---|
+| BLD hit 1 | a1(ref)=0d290020, ctx=02c1b360, a3=02c1ae20 (mode blk), a4=0 |
+| ctx dims 0x14/0x16/0x18/0x1a | **354 / 556 / 366 / 568** (2 wider than the harness crop's 352) |
+| ctx+4, ctx+8 | 65536, 65535 |
+| six k ctx+0x64..0x78 | **0.0829666629 0.0683545023 0.0677058101 0.0918981805 0.0522008426 0.0800409615** |
+| d-terms ctx+0x7c..0x90 | 1.4754262 1.187235 2.68409348 3.97775698 3.95894623 5.96077585 |
+| gain, mode word | 1, 6 |
+| ramp min / max (all 3 equal) | **0.883600593 / 5.42895126** |
+| LUT ptrs | 1559f340 15520340 159a5690 |
+| block count | 92131 of 92131 |
+
+The dumped reference (354 x 556 per channel, 3 ch = 590,472 floats; the dump is
+2,348,544 B = 3 x 352 x 556, so the last 3,336 floats = 9.4 rows of ch2 are
+not in it):
+
+| ch | min | max | mean |
+|---|---:|---:|---:|
+| R (n=196824) | 1.24958 | 3.44672 | 2.27765 |
+| G (n=196824) | 0.88360 | 3.24507 | 1.91207 |
+| B (partial n=193488) | 2.54887 | 5.42895 | 4.08865 |
+
+Live level LUTs (out of 65535):
+
+| idx | 0 | 1024 | 4096 | 16384 | 32768 | 65535 |
+|---|---:|---:|---:|---:|---:|---:|
+| R | 0 | 0 | 0 | 24036 | 59430.3 | 65535 |
+| G | 544.0 | 3166.1 | 11411.3 | 36175.5 | 63978.5 | 65535 |
+| B | 0 | 0 | 0 | 0 | 10495.9 | 65389.2 |
+
+At LEV time the same buffer no longer holds the reference: all 587,136 dumped
+floats differ and the values now run 0..65535 (the level output).  The entry dump
+is the only clean copy of the reference - dump it at 0x16230 entry, not later.
+
+### Host harness: FUN_10016230 on the live reference (probe113, build=live)
+
+`GEM-RE/harness/probe113.c` = probe112 + `live` build: overwrites ctx dims from
+`livedims.txt` (354 556 366 568), loads `dbg17_ref.bin` (tail padded with the last
+read value 4.7378), calls FUN_10016230, then compares element-by-element with
+`dbg17_levellut.bin`; then runs the 0x0b per-block chain over the rocA crop.
+Run: `probe113.exe 1.0 src_rocA.bin p113m6 6 live full` (mode 6, the live mode).
+
+* The ramp is reproduced exactly: min 0.883600593, max 5.42895126.
+* LUT vs live, mode 6 (65535 full scale):
+
+| ch | max | mean | rms | >1 | >100 |
+|---|---:|---:|---:|---:|---:|
+| R | 281.53 | 80.75 | 129.15 | 32393 | 22660 |
+| G | 327.10 | 106.24 | 163.55 | 34310 | 26455 |
+| B | 421.63 | 178.16 | 251.22 | 40444 | 33537 |
+
+  Samples (harness / live): R 8192 6504.3/6598.9, 16384 23830.6/24036.0,
+  24576 43110.2/43374.4, 32768 59447.8/59430.3; G 0 529.0/544.0,
+  1024 3102.5/3166.1, 16384 35885.2/36175.5, 32768 64029.3/63978.5;
+  B 32768 10187.2/10495.9, 49152 36045.5/36453.1.
+  So the LUT is reproduced to **0.12-0.27 % of full scale on average** (max
+  0.4-0.6 %).  In mode 11 the same reference gives mean 501/493/615, max
+  2350/2323/2210 - FUN_10016230's output depends on the mode block, and mode 6
+  is the live one.
+
+### The chain on rocA using that reference (probe113 m6, full frame)
+
+| model | mean R G B | diff R G B | RMS | mean abs |
+|---|---|---|---|---|
+| rocB target | 107.19 112.07 118.03 | | | |
+| rocA (null) | 114.31 98.76 110.67 | +7.13 -13.32 -7.37 | 24.55 29.45 22.58 | 18.86 24.97 18.52 |
+| p113m6 live ref, mode 6 | 106.57 61.83 0.02 | -0.62 -50.25 -118.01 | 36.11 61.46 130.62 | 27.58 52.73 118.01 |
+
+Deciles (rocA decile -> rocB / model):
+R 38->15/0 | 52->31/0 | 81->76/32 | 112->119/95 | 123->128/119 | 131->133/135 |
+137->137/147 | 144->141/160 | 154->145/176 | 177->151/209
+G 34->20/2 | 43->33/2 | 63->71/4 | 88->118/31 | 101->130/51 | 110->137/65 |
+119->144/80 | 128->150/99 | 140->157/123 | 165->166/166
+B 31->17/0 ... every bin 0.
+B collapses to zero because the live LUT's B is 0 below index ~30000, and
+rocA's unmixed B (mean 1.69) sits at the bottom of the live ramp 0.88..5.43.
+
+### What it says
+
+* **Reference -> LUT is now reproduced.**  FUN_10016230 in mode 6 on the dumped
+  reference gives the live ramp exactly and the live LUT to 0.1-0.3 % of full
+  scale.  The earlier 0.307..4.112 vs 2.337..11.223 ramp gap was the mode-11
+  harness context and a different reference; the mechanism is understood.
+* **The live reference is not derived from rocA.**  Its channel means
+  2.28 / 1.91 / 4.09 against the rocA-derived unmixed reference 2.04 / 1.24 / 1.59
+  (live k), its ramp 0.88..5.43 against 0.31..4.11, and its correlation with a
+  downsampled rocA is ~0 per channel (`analysis/11_live_ref_vs_rocA.py`:
+  -0.03 / +0.13 / +0.15).  Per Ultron's rule - LUTs match, chain on rocA still
+  misses rocB -> **the host's reference at this scan is not the rocA frame**:
+  it is the statistics image of what the scanner scanned now (frame position /
+  auto-exposure state differs from the 12:17 rocB scan).
+* Residual to note: the 0.1-0.3 % LUT difference is not the ramp; likely the
+  truncated 3336-float ch2 tail fill and/or mode-block fields FUN_10016230 reads
+  at param_3+0x30 (the live mode block was not dumped).
+
+### Static half: the host callback that fills the normalise-statistics block
+
+* Host DRAGInit call site: **FUN_10019140** (NikonScan4.exe 0x10019140).  Its
+  info block (0x11c bytes) sets +0x20 = **FUN_10018390**, +0x24 = FUN_10018990,
+  +0x10 = FUN_1011f014, +0x14 = param_1[0x22], +0x18/+0x1c = flags/ptr.
+* In DRAGNKL1 those callbacks sit in the instance fields.  Slot alignment with
+  the harness: cb7c (info+0x28, alloc, returns 0) is instance[0x1f] (bulk engine
+  `(*(code *)param_1[0x1f])(&DAT_1007003c, size)`), so instance[0x1d] - the
+  fill - is info+0x20 = cb74 = **FUN_10018390**.
+* DLL bulk engine FUN_10003fd0 (per /tmp/drag_phase2.c):
+  `size = param_6[2]*param_6[1]*2` bytes (2 bytes per sample); alloc via [0x1f];
+  `(*(code *)param_1[0x1d])(param_6+4, DAT_1007003c, *param_6)` fills it;
+  `FUN_100014a0(buf, size)`; `ClearNormalizeStatistics(0)`;
+  `SetNormalizeStatistics(buf, param, 0)`.
+* FUN_10018390 scaling: it copies the strip from the IStratoImage data source
+  into the block as **16-bit words** (allocation is rows*cols*2).  On the 8-bit
+  path a source byte is duplicated into both halves of the word
+  (`CONCAT11(v,v)` = v * 0x101 = v * 257, full 0..65535 range); wider sources are
+  copied as words.  So the DLL's statistics block is a 16-bit full-range copy of
+  the host image - the host does the 8->16 expansion (x257) before the DLL sees it.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -1861,8 +2012,11 @@ right.
   reference misses rocB in every variant (mean abs 26.8/20.5/18.1 crop-ref,
   18.1/25.2/14.1 full-frame ref, against a null of 18.9/25.0/18.5).  The
   failing half is the level LUT: the harness ramp is 0.29..4.14 VST units, the
-  live preview ramp 2.34..11.22.  A live LUT dump at a rocB-type scan has not
-  been taken.
+  live preview ramp 2.34..11.22.  **Then taken 2026-12-29 12:51** (attachdbg17,
+  full scan): the live reference dumped at FUN_10016230 entry reproduces the
+  live ramp and LUT in mode 6 to 0.1-0.3 % of full scale, but the live reference
+  is NOT rocA-derived (means 2.28/1.91/4.09 vs 2.04/1.24/1.59) and the chain on
+  rocA with it sends B to zero - see the 12:45-12:58 section.
 * What numeric value does Nikon Scan pass to SetROCAdjustment for slider
   0..10?  **Answered 2026-12-29 11:12 (live sweep, attachdbg15 watch): gain =
   slider / 5 - 3 -> 0.6, 5 -> 1.0, 10 -> 2.0; slider 0 makes no call and the gain
