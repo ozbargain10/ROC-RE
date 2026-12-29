@@ -1636,6 +1636,88 @@ preview-after-scan case was therefore not tested.
   d-terms and ramp between preview and scan), auto-exposure, film type, level settings.
   A controlled ROC 0 vs ROC 5 scan pair is still not on disk.
 
+## The controlled ROC 0 vs ROC 5 pair - 2026-12-29 11:14-12:22 AEDT (VM, same frame, GEM 0)
+
+The oracle Ultron asked for at 11:14: two full-frame Scans of the same frame with
+identical settings except the ROC slider (0 vs 5), saved out of the guest and
+diffed on the host.
+
+### Session and state
+
+* VM started 11:14; Nikon Scan launched from `Nikon\NkScan4\Nikon Scan.exe`.
+* The guest Desktop is EMPTY at a fresh boot (the 25 Dec gx0.tif and gem0.tif
+  are not on it).  A 64x64 seed.tif was made with System.Drawing and opened
+  (File > Open) - **Save As writes nothing while the document has no name**
+  (the 28 Dec run-2 failure, reproduced twice), and it wrote normally once a
+  document opened from disk was in the window.
+* PP on: clickwin `press "Enable Post Processing"` (ShowWindow of the hidden
+  palette page + real click; check 0 -> 1).  A VNC click on the same box at
+  (566,173) also works, but only while the palette page is expanded.
+* ROC slider: **tset (TBM_SETPOS + WM_HSCROLL) does change the DLL value when
+  the palette page is expanded and the checkbox is ticked**; with the page
+  collapsed the tset is silent (a 5 set that way gave gain 0 at the next
+  preview).  GEM 3 -> 0 with the same call.
+* Scanner drops ("does not appear to be powered on") after some previews; a
+  kill + relaunch of Nikon Scan restarts it (scanner window returns).
+* `clickwin fc x y` (new, 11:17) brings the NikonScan4 frame forward and clicks;
+  it hit the wrong button once (Open Twain source), VNC clicks were reliable.
+
+### Run A - ROC 0
+
+fresh launch, slider 0 (tset), GEM 0, PP ticked, seed.tif open.  Reads:
+gain base+32ae44 = **0**, six k = **0 0 0 0 0 0** (fresh launch read before
+anything was set was also gain 0, all zero - the default is not 5 in the DLL),
+ramp/d-terms 0.  A fade breakpoint (FUN_100192f0, 300 s) across a ROC-0 full
+scan: **hits=0** - the fade calculator is not called at gain 0.
+File **rocA.tif** 70,754,658 B, sha256 75c12cf8...0f, 5959x3946 RGB.
+
+### Run B - ROC 5
+
+slider to 5 only works through a Preview: Preview -> gain 1 (read after the
+preview: mode 6, gain 1, d-terms non-zero, ramp 1.756/8.966, k still 0), then
+Scan.  The fade breakpoint on that scan (`dbg15_ac.txt`):
+  hit 1 ENTRY FUN_100192f0 tid=920 ret=0293ef6a, *param_3=6,
+  param_1 floats: 14185.32 9902.25 11825.75 19702.61 18869.80 19256.09
+  ratios 0.6761 / 0.4901 / 0.5834
+  k AFTER: **0.077949293 0.0823865309 0.0670599192 0.102043636
+            0.0488052145 0.0864727497**
+  (counter 51972 = target 51972, mode 6).
+That scan's Save As produced no file (document had no name after the 11:56
+Nikon Scan relaunch - the seed.tif document was lost with the old process).
+The same process then opened seed.tif again (gain still 1 and the six k as
+above, read at 12:17:38), a second 5959x3946 Scan was made, and its Save As
+wrote **Image1.tif** (renamed rocB.tif in the guest) - 70,754,726 B, sha256
+34c96c64...95.
+
+### Host-side diff (qcow2 read-only via qemu-nbd after `shutdown /s /t 0`)
+
+Copies: `roc-re/captures/rocpair/rocA.tif`, `rocB.tif`.
+Both 5959x3946 RGB 8-bit, same frame.
+
+| | R | G | B |
+|---|---:|---:|---:|
+| rocA (gain 0) mean | 134.653 | 119.999 | 126.929 |
+| rocB (gain 1, six k nonzero) mean | 128.239 | 127.599 | 129.941 |
+| mean diff B-A | **-6.415** | **+7.599** | **+3.012** |
+
+Share of pixels differing: 91.5 % / 98.8 % / 98.4 % (all channels: scan noise);
+max abs diff 240 / 244 / 198.  Overall mean abs diff 18.22.
+
+### What it says
+
+ROC 5 at gain 1 and the measured six k is a **colour-balance shift of a few per
+cent** - R down 4.8 %, G up 6.3 %, B up 2.4 % of the mean.  It is NOT the strong
+red lift of gem0 -> gx0 (+43 R, -4 G, -2 B); the pair therefore closes the
+"is the gem0/gx0 25 Dec difference ROC" question: **no**.  gem0 is the first
+scan of that session (00:24:01 vs 00:41-01:17) - name the first-scan state
+(auto exposure / film type / level settings), not ROC.
+Caveat: two separate scans, so transport jitter and per-scan auto exposure are
+inside the difference; the means are the meaningful numbers.
+
+Guest Desktop now: roca.tif, rocB.tif, rocA_keep.tif (byte copy of rocA made
+before the Ctrl+S test), seed.tif 530 B.  VM shut down with `shutdown /s /t 0`
+at 12:22; qemu gone; nbd disconnected.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
@@ -1654,7 +1736,10 @@ preview-after-scan case was therefore not tested.
 * What settings was gem0 actually scanned at (the "first accidental
   setting")?  Its repeat gem0b matches gx0, so gem0b almost certainly had
   ROC 5 like the rest of the ladder.  Without a controlled ROC-0 scan the
-  gem0 -> gx0 mapping is one uncontrolled point.  And after the Wine
+  gem0 -> gx0 mapping is one uncontrolled point.  **Answered 2026-12-29 12:24:** the
+  controlled pair (rocA/rocB, same frame, gain 0 vs 1) gives only -6.4 R / +7.6 G
+  / +3.0 B at ROC 5 - see the 11:14-12:22 section - so the gem0 -> gx0 spread
+  is NOT ROC; it is first-scan state (auto exposure, film type, levels).  And after the Wine
   measurement: the ROC unmix cannot be the gem0 -> gx0 change anyway (it
   subtracts and is only a few per cent), so treat that pair as a host/LUT
   transform, not as a ROC oracle.
