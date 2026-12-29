@@ -3161,3 +3161,72 @@ Also measured there, relevant to the port: f9 on the two live scans was
 17.74), i.e. f9^2 1.06-1.9; the per-channel n_int comes from the 500-bin
 magnitude histogram (FUN_10018010 -> 0x100bf520, count of still-sentinel
 slots per bin) and ctx+0x2c from the block-magnitude max (FUN_1001a210).
+
+## 16:55-17:05 AEDT - the port attempt, steps 1-3, and the close
+
+Ultron 16:55 queued four routes.  All of the first three fail; step 4
+(approximate ROC in nkfilm) was taken and the item is closed.
+
+### 1. STATIC: what the statistics image is (host only, Ghidra on ns4.rep)
+
+The call site of DRAGSetStatisticsImageInfo is FUN_10019140 (via wrappers
+FUN_10019fd0 / FUN_1001a010).  Its caller is FUN_1001a480, and that is vtable
+slot 7 of **CDRAGProcessCommand** (vtable 10131dec, COL 10146af4, type
+descriptor .?AVCDRAGProcessCommand@@).  The two IStratoDataSource arguments:
+
+- `param_2` (the statistics source): `*(*(CDRAGBase+0xc) + 0x2ac)` - field
+  0x2ac of the object CDRAGBase was constructed with.
+- it is written only in FUN_10053190, which is vtable slot 75 of both
+  **CFrescoMaidImage** (vtable 101355d4) and **CFrescoPreviewMaidImage**
+  (vtable 101357fc) - the Strato data-notification handler (struct at
+  param_2: dims at +4/+8, data code at +0xc; code 0x8001 = data complete).
+- the object is made by the IStratoManager factory
+  `(**(code**)(*DAT_101655a0 + 0x2c))(piVar1, 0)` - so its concrete class is
+  in STRATO3.DLL, not NikonScan4.ds (no STRATO3.DLL on this host).  It is
+  given `SetSize(dims from the notification)` via vtable+0x78 and format
+  0x10020001 (16-bit) or 0x8020001 (8-bit).
+- FUN_10018390 (the fill callback) copies rows straight from that data source
+  (CPixelPtr), so the stats image is that source at its own size.
+
+Facts: the reference IS a Nikon Scan-internal Strato image ("Maid image"
+data source) built at the dims carried by the data notification; nothing in
+NikonScan4.ds names it as a scan raster.  Live GetSize = 556 rows x 354
+cols, 16 bit.  Aspect 556/354 = 1.571 vs the frame 5959/3946 = 1.510; a
+whole-frame downsample would need the same scale both ways (3946/354 = 11.15
+vs 5959/556 = 10.72 - 4 % apart) and no single dpi gives both (359 vs 373
+dpi).  Not the 285 dpi prescan (425x281), not the 4000 dpi scan.
+
+### 2. nkscan meter patch: the real prescan planes are 281x425, correlation null
+
+Patch: src/session/autoexpose.rs (fork nkfilm venv), env-gated dump
+NKSCAN_PRESCAN_DUMP=<dir> of each metering pass: dims, windows (channel,
+dpi, exposure, kind) and u16 planes.  Built with maturin (nkscan 0.23.0).
+
+Live run on the host (scanner on firewire_ohci /dev/sg0), frame 0
+(42,0,6001,3946), meter_frame:
+pass 1: rows 281 cols 425 stride 425 bits 14, windows Red/Green/Blue at 285
+dpi, ScanKind(IMAGE), exposures 56184/39371/31702
+pass 2: same dims, exposures 131328/92028/74102
+-> exposures {'red': 143512, 'green': 100566, 'blue': 80977}
+
+Correlation of the pass-2 planes against the live reference dbg24_ref.bin
+(3 x 556 x 354, resampled bilinear, both orientations, per channel):
+  raw     ncc  -0.04..-0.11
+  log     ncc   0.02..0.11
+No relation.  Same null as the earlier plain 285 dpi scan.
+
+### 3. scanner records 80h/8Ch/8Dh
+
+nkscan already reads 8Ch (WhiteBalanceExposure, seed_white_balance) and 8Dh
+(Setup, per colour); it never reads 80h (Histogram) - the protocol table has
+it, no caller.  None of the three can carry the reference: the only raster
+data type is 00h Image; 80h is counts per bin, 8Ch one u32 per colour, 8Dh
+settings.
+
+### 4. fallback: nkfilm/roc.py, APPROXIMATE Digital ROC
+
+nkfilm/roc.py ported from nkcolor (wtouchstone/nkcolor
+src/nkcolor/nikon/roc.py, MIT): per-channel 4096-bin histogram, percentiles
+0.2 %/50 %/99.8 % mapped to the medians of the three channels, blended by
+level 0..10.  Clearly labelled approximate in its docstring and in GEM.md.
+Test added (51 tests pass).  ROC item closed.
