@@ -2260,6 +2260,135 @@ exposure / gain it is built at), and the same-scan full image for a complete
 end-to-end check (dbg21's scan was not saved - the app crashed on the dirty
 detach before Save As; rocC remains the only same-scan pair).
 
+## The input LUT ctx+0x2940: built by FUN_100183a0 from the 256/ch noise table - 2026-12-29 14:15-14:35 AEDT (static + probe116)
+
+Ultron's next goal: the inlut builder.  Correction to the 13:50 section (and to
+GEM.md 7): **`FUN_100184c0` is NOT the inlut builder.**  It fills the
+17x17 = 289 float-per-channel table at `ctx+0x9c` (stride 0x484) - GEM's noise
+table (GEM.md section 6).  The inlut (ctx+0x2940/44/48, 65536 floats each) is
+filled by **`FUN_100183a0(ctx)`**, called at the end of DRAGCore case 2
+(measure "noise"), line 11079: `FUN_10019e50(ctx); FUN_10017820(ctx,..); FUN_100183a0(ctx)`.
+
+### FUN_100183a0 (decomp line 17679) - what it reads and writes
+
+```
+for ch in 0..ctx[0]-1:
+    u   = ftol(ST0)                       ; integer, left on the x87 stack by the call
+    s   = u * (1/499) * ST0               ; fVar9; the GEM note has sqrt(0.4*ctx+0x2c) here
+    last = 0
+    LUT[0] = 0
+    for v in 1..*(uint*)(ctx+8):          ; 65535
+        f = FUN_100176b0(ch, v, ctx) * s*s
+        if f == 0: f = 1.0/f  (the 0.0 guard)  else  f = 1.0/f
+        LUT[v] = (last + f) * 0.5 + LUT[v-1]
+        last = f
+    ctx+0x58 + 4*ch = DAT_1006927c / LUT[65535]      ; 65535/LUT[65535]
+    ctx+0x4c + 4*ch = 1 / that
+```
+
+`FUN_100176b0(ch, v, ctx)` (line 17145) is the per-level noise read: linear
+interpolation in a **256-entry-per-channel float table at `0x10327860`**
+(`base+0x327860` in the harness), multiplied by `*(float*)(ctx+0x40)`.
+
+So the inlut is a pure trapezoid integral of `1/(noise(v)*s)^2`: it is
+**stepwise-constant per 256-code block** because the table is indexed by
+v>>8 (checked on the live LUT: within block 50 of dbg19 R, the derived noise
+is 107.05 -> 108.93 across the block, block 100 is 164.499 everywhere).
+
+### Where the 256-entry noise table comes from
+
+`0x10327860` is written by **`FUN_10017140(ctx)`** (line 16833), the **last
+call of DRAGCore case 0** (the measure histogram pass: line 10998, once
+`DAT_1007ed1c == DAT_1032ae2c`).  It reads a **256x256 float-per-channel
+statistic at `0x100c02c0`** (base+0xc02c0), which `FUN_100199e0` accumulates
+from per-block records (6 floats per channel: a level value and a weight,
+fed by the opcode-0 block path through the fit/segment code).  FUN_10017140
+sums each channel's table over one axis (256 level bins), finds the first and
+last non-empty bin, then walks a window around each level bin until the mass
+in the window reaches constants `DAT_10069200 * total` (`fVar1`) and
+`fVar27 * DAT_10059c68` (`fVar2`), narrowing/widening for the neighbours -
+a per-level percentile/noise-width estimator, then stores `(float)index` (0..255)
+into the noise table.  So: **not a 1-D histogram, and not a plain local
+sigma.**  A plain local-sigma-vs-level computation on the same raster does
+not correlate with the DLL's table (corr 0.30/0.33/0.31 on rocC).
+
+### probe116 (harness, Wine, rocC*257) - the builder confirmed, inputs dumped
+
+`GEM-RE/harness/probe116.c` = probe115 + after the measure pass:
+dump `base+0x327860` (3x256 noise floats) -> `noisetab2.bin`, dump
+`base+0xc02c0` (3x65536 the 2-D statistic) -> `n2d.bin`, dump ctx[0..0x100]
+-> `ctxhead.bin`, print ctx+0x2c/0x40/0x44/0x48/0x4c..0x60, then call
+`FUN_100183a0(ctx)` directly and compare with what ctx+0x2940 held before
+-> `invst_rebuilt.bin`.  Run `p122m6.log` (probe116 with `src_rocC_x257.bin`,
+mode 6, build=live).
+
+Harness numbers (rocC*257):
+
+* noise table `noisetab2.bin` (integer-valued): ch0 87 flat to 136, 91/93/88
+  around 144-176, 97 from 192; ch1 138 flat to 80, 149/163/151 at 96-128,
+  128/98/88 at 144-176, 93 from 192; ch2 146 flat to 48, 149/169/202 at 64-128,
+  211 from 144.
+* ctx scalars: 0x2c = 14.6647034, 0x40 = 54886.3984, 0x44 = 54363.2734,
+  0x48 = 0, 0x4c = 7.11036264e-05 / 6.86617423e-05 / 5.71585042e-05,
+  0x58 = 14063.9795 / 14564.1514 / 17495.209 (the k = 65535/LUT[65535] pair
+  FUN_100183a0 stores).
+* `FUN_100183a0` re-run: LUT[65535] 3.32922912 / 2.75037718 / 1.62004292;
+  implied noise 136.8/171.5/179.0 at the bottom, 144.5/140.7/215.3 at the
+  top.  **ratio to the table is constant per channel** (1.573 / ~1.24 / ~1.2
+  at the bottom) - i.e. the re-run LUT is exactly the trapezoid of
+  `1/(table*s)^2` with the one global s from the ST0 argument.
+* The re-run differs from the LUT the DLL had built (max 1.19, mean 0.336,
+  196605/196608 entries) because the scale `extraout_ST0` is a **leftover x87
+  value from the caller** - a direct C call gets whatever ST0 holds.  So a
+  bit-exact harness check must be done through the DLL's own call site
+  (DRAGCore case 2 end), not by calling FUN_100183a0 directly; the direct
+  call still proves the builder identity and the shape.
+* The 2-D statistic after the harness measure is nearly empty: 1574 / 2048 /
+  1894 nonzero cells of 65536, totals 253.6 / 252.3 / 290.6 - the harness's
+  measure only feeds a fraction of the block records the live app feeds.
+
+### Live noise table (inverted from the live inlut)
+
+From LUT[v]-LUT[v-1] = 0.5*(f(v-1)+f(v)) the noise table (up to the per-channel
+scale s) is, per 256-block index:
+
+| | block 0 | 64 | 128 | 190 | 250 |
+|---|---|---|---|---|---|
+| dbg19 ch0 | 83.0 | 131.9 | 166.7 | 175.0 | 97.4 |
+| dbg19 ch1 | 77.7 | 103.3 | 145.5 | 154.4 | 102.7 |
+| dbg19 ch2 | 54.1 | 95.1 | 136.8 | 159.9 | 113.8 |
+| dbg21 ch0 | 81.4 | 127.8 | 160.4 | 176.9 | 96.5 |
+| dbg21 ch1 | 86.5 | 119.9 | 162.4 | 177.6 | 120.5 |
+| dbg21 ch2 | 59.1 | 99.3 | 144.8 | 176.9 | 119.0 |
+
+Same shape both sessions: flat noise floor for the bottom ~40 blocks
+(<= ~10000 codes), a hump to ~175 around block 190, a fall to 97-120 at the
+top.  The two live sessions agree within ~10% mid-range.
+
+**The harness's own table on rocC*257 does NOT match either live table**
+(ch0 harness is flat 87 to 136 and 97 from 192; ch1 138 -> 88; ch2 146 -> 211).
+The mismatch is not a scale: no single factor aligns the shapes.
+
+### What this means
+
+* The builder is identified and reproduced (FUN_100183a0 = trapezoid of
+  1/(noise*s)^2, s from the ST0 leftover, ctx+0x58/0x4c the k pair).
+* Its input is the per-level noise table FUN_10017140 builds from the
+  256x256 level x deviation statistic of the frame - a pure frame statistic,
+  so **the inlut is a pure function of the raster** in principle.  In the
+  harness the measure feeds only 1-3 % of the block records (2-D stat nearly
+  empty), so the harness's table is not the live one; the next step is to get
+  the harness measure to feed the same records the live app does (the opcode-0
+  measure block path via the row callbacks) and then compare the table.
+* Still unknown: which frame the live app measures (the preview or the
+  scan), and how the per-scan difference (dbg19 vs dbg21, G 4.178 vs 4.010 at
+  65535) tracks the host's exposure/clip values nkscan sees.  ctx+0x58 holds
+  the per-channel k = 65535/LUT[65535]; nothing in the dumps carries the host
+  exposure/clip side yet.
+* Files: `gem-re/wine32/drive_c/drag/noisetab2.bin`, `n2d.bin`,
+  `invst_rebuilt.bin`, `ctxhead.bin`, `p122m6.log`; harness
+  `GEM-RE/harness/probe116.c`.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
