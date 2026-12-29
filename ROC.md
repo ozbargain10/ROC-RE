@@ -2389,6 +2389,96 @@ The mismatch is not a scale: no single factor aligns the shapes.
   `invst_rebuilt.bin`, `ctxhead.bin`, `p122m6.log`; harness
   `GEM-RE/harness/probe116.c`.
 
+## The 256x256 level x deviation stat: exact reconstruction, and (a)/(b) answered - 2026-12-29 14:20-14:50 AEDT (probe117 + n2d.bin)
+
+Ultron 14:20 asked which of (a) quantisation / (b) coverage explains the sparse
+n2d.  Both are now settled from the dumped records, and the stat is reproduced
+exactly from them.
+
+### The per-block record (FUN_1001a600 -> 6 floats per channel, 0x18 bytes)
+
+Decomp 19566 (FUN_1001a600) and the asm of FUN_100199e0 (0x100199e0) give the
+record layout, per block per channel:
+
+| float | meaning | written by |
+|---|---|---|
+| [0] | flag (int 1 / 0) | `*param_3 = 1` when `*(int*)(ctx+0x20) == 1` (ctx+0x20 = 1 in the harness) |
+| [1] | **level** = `DAT_1007a2ec[ch]` = `DAT_1007cac8[ch] + DAT_1007ca48[ch]` (two outputs of FUN_10012980, the block transform) | case 0, decomp 10983-10992 |
+| [2] | **noise** = `(1/nvalid) * sum over valid bins of sqrt(residual energy)` - the per-channel residual after removing the three-channel cross terms (FUN_1001a600 second loop) | FUN_1001a600 |
+| [3], [4] | 0 | - |
+| [5] | **weight** = `(1 - sqrt(coherence))^2`, coherence = (B8 + F6 + BC)/(50 + F8 + F7) over the 3 channels; same value for all three channels | FUN_1001a600 |
+
+### FUN_100199e0 accumulation (asm 100199e0, exact)
+
+```
+inv44 = 1 / ((ctx+0x44 - ctx+0x48) * (1/255))     ; 1/255 = float 0x10059b68 = 0.00392156886
+inv40 = 1 / ( ctx+0x40            * (1/255))
+for each record with flag != 0:
+    X = ftol((rec[1] - ctx+0x48)*inv44 + 0.5) & 0xffff
+    Y = ftol( rec[2]            *inv40 + 0.5) & 0xffff
+    stat[ch][Y*256 + X] += rec[5]
+then per channel: m = max(stat[ch]); stat[ch] /= m     ; final normalisation, max -> 1.0
+```
+(0.5 is the double at 0x10059b38; the ftol call is 0x10006fb8.)
+
+Harness values: ctx+0x44 = 54363.2734, ctx+0x48 = 0, ctx+0x40 = 54886.3984,
+ctx+0x38 = 43191.543 (max rec[1]), ctx+0x3c = 0.
+
+**Reconstruction result** (probe117 dumps `records_measure.bin` before the apply
+pass can overwrite the buffer, and `n2d_measure.bin` = the same table as
+`n2d.bin`): rebuilt from the records, channels 1 and 2 match `n2d` **exactly**
+(max |diff| 0.0), channel 0 matches except one cell (0.14, a float32 rounding
+difference at a .5 bin boundary).  Nonzero cell counts and the X/Y supports
+match exactly (1574 / 2048 / 1894; X 133-194, 67-203, 47-146; Y 60-139,
+59-206, 111-255).
+
+### (a) quantisation - excluded
+
+* The level axis is `rec[1]`, a per-block statistic over 256 pixels, and with
+  rocC*257 input it is continuous: 3261 of 3267 values distinct, min gap
+  0.0039, not multiples of 257/256.  The X bins used are contiguous (62 of 62
+  for ch0, 137 of 137 for ch1, 100 of 147 for ch2).
+* `n2d` rows and columns are contiguous bands (gaps of 1, a handful of 2-5);
+  there are no 257-stride spikes anywhere.
+
+### (b) coverage - dominates
+
+* `flag != 0` for only **3267 of 12922** block records (12922 = 91x142 blocks
+  of 16x16).  The flagged indices are every 2nd block in a row (bx even, 46 of
+  91 columns) and block rows 0..71 of 142 (72 of 142 rows) - 46*72 = 3312,
+  less the odd shortfall = 3267.  So the stat sees a quarter of the grid.
+* The harness raster is also wrong geometry: `info.bin` crop is 1469x2275 but
+  `src_rocC_x257.bin` was written 1456x2288, so the DLL read a sheared image
+  and fread came up short (`short src read` in the log).  `src_seen.bin`
+  (1469x2275) is the raster the DLL actually saw.
+* Mass: n2d totals 253.63 / 252.32 / 290.60 = the sum of the weights of the
+  flagged records (5394 raw, normalised by the per-channel max 7.09 / 7.13 /
+  6.19).  So every flagged block contributes; nothing is dropped.
+
+**Answer: (b) coverage dominates; (a) contributes nothing.**
+
+### Next
+
+FUN_10017140 (stat -> 256/ch noise table) is a quantile-window walk:
+* colsum[i] = sum over rows of T[row][i] (asm stride 0x400 = 256 floats);
+  total = sum colsum.
+* first/last non-zero column = support.
+* lo = `0x10069200 (0.1) * total * 0.5` = 0.05*total; hi = lo * 1.2
+  (0x10059c68) = 0.06*total.
+* window growth around a seed index, left/right partial sums compared, growth
+  factors 0.9 / 1.1 (doubles 0x10059c60 / 0x10059c58), producing segments
+  (left[], right[]) stored per column; a second pass marks a byte label map
+  (256x256 per channel, mark = byte at 0x1006921c) at a row index derived from
+  the segment mass; the output noise[i] = the first row where the label for
+  column i is set.
+* Still to transcribe exactly (the two ftol/ST spots in the marking pass need
+  the asm), then test against `noisetab2.bin` from `n2d_measure.bin`, and
+  finally against a live dump of `0x100c02c0` at measure end (VM down until
+  then).
+
+Probe/files: `GEM-RE/harness/probe117.c`; `records_measure.bin`,
+`n2d_measure.bin`, `src_seen.bin`, `records.bin`, `p124m6.log`.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
