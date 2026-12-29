@@ -1,0 +1,15 @@
+=== attachdbg23 MEAS ctx head (FUN_10017140 entry) pid=3008 base=02a30000
+ctx=02d5b360  ctx+4=65536 ctx+8=65535
+ctx+0x14=354 ctx+0x16=556 ctx+0x18=366 ctx+0x1a=568
+ctx+0x64..0x78 (six k): 0 0 0 0 0 0
+ctx+0x7c..0x94: 0 0 0 0 0 0 0
+mode word @base+32ae20 = 6 (0x6)
+gain @base+32ae44 = 0
+scaled k (base+7ee30..7ee44): 0 0 0 0 0 0
+ramp ctx+0x2950 min[3]: 0 0 0
+ramp ctx+0x295c max[3]: 0 0 0
+ctx+0x2968..74: 0 0 0 0
+level LUT ptrs ctx+0x659c/65a0/65a4: 00000000 00000000 00000000
+LUT R unreadable (ptr 00000000)
+LUT G unreadable (ptr 00000000)
+LUT B unreadable (ptr 00000000)

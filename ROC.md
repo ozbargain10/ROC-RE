@@ -2696,6 +2696,150 @@ window/pack - closed (2, 3).
 Remaining static work: FUN_1001a600's per-bin residual formula (what the mask
 gates) - the function has no input-side unknowns left.
 
+## The live run of 14:52-15:00: stat -> noise -> inlut BIT-EXACT on real data, and rocD - 2026-12-29 14:52-15:10 AEDT (attachdbg23, VM scan + Save As)
+
+Ultron 15:48: one pass, fresh Nikon Scan, PP ticked, GEM 0, ROC 5, Scan;
+attachdbg23 breaking at FUN_10016230 (BLD) / FUN_100156a0 (LEV) plus the two
+measure-end functions, dumping the live stat, noise table, ctx head, inlut,
+six k and ramp, inline POST first, then Save As and shutdown.
+
+### 0. Tools built for the run
+
+* `GEM-RE/harness/attachdbg23.c/.exe` = attachdbg22 plus breakpoints on
+  FUN_10017140 (MEAS, entry) and FUN_100183a0 (INLUT, entry).  At MEAS it
+  dumps base+0xc02c0 (3x65536 f32 stat), ctx[0..0x100], the six k, ramp, gain,
+  mode, and arms a one-shot breakpoint on FUN_10017140's return address to dump
+  the noise table base+0x327860 (768 f32) after it returns; at INLUT it arms a
+  one-shot on FUN_100183a0's return and dumps the three ctx+0x2940 inluts
+  (3x65536 f32).  At the first LEV hit with first!=0 and ramp set it runs the
+  attachdbg22 deliver (out_block, ctx, level LUT) and then restores every
+  breakpoint byte, rewinds EIP and detaches (DebugActiveProcessStop).
+  Files: dbg23_stat.bin/.txt, dbg23_ctxhead.bin, dbg23_meas.txt,
+  dbg23_noise.bin/.txt, dbg23_inlut.bin/.txt; the LEV deliver still posts the
+  attachdbg22 names (dbg22_sum.txt, dbg22_out.bin, dbg22_levellut.bin,
+  dbg22_ctx.bin, dbg22_in.txt, dbg22_inlut.bin/.txt, dbg22_vst.txt).
+* `GEM-RE/harness/clickwin4.c/.exe` = clickwin3 with a case-insensitive window
+  text match (`_stricmp`).  Needed because vncdotool 2.0.0's `keyPress('shift-x')`
+  types LOWERCASE into the guest (verified: `echo AbC DeF` gave `abc def`);
+  clickwin3's strcmp then never matched "Enable Post Processing".
+
+### 1. Two stumbles on the way (both fixed, both worth not repeating)
+
+* First attach (14:44, pid 2404, base 02960000) worked through MEAS and the
+  noise-table dump, then the debugger died at INLUT's return: `dump_inlut`
+  dereferenced guest ctx addresses directly in its own address space
+  (access violation).  A crashed debugger leaves the 0xCC bytes behind, so
+  Nikon Scan was stuck in "Digital ROC/GEM Analysis" and had to be killed and
+  relaunched.  Fixed with read_mem; log c:\drag\xform23.log confirmed the
+  sequence `MEAS hit 1 / RET hit kind=0 / INLUT hit 1 / RET hit kind=1`.
+* Upper-case typing is broken in this vncdotool (see above).
+
+### 2. The run (second launch)
+
+* 14:52 fresh `Nikon Scan.exe` (pid 3008, base 02a30000); clickwin4 press
+  "Enable Post Processing" (check 0 -> 1, palette visible), tset 10 5
+  (ROC was already 5), tset 4 0 (GEM oldpos 3 -> 0).
+* 14:54:25 attachdbg23 (bp armed BLD/LEV/UNMIX/MEAS/INLUT), then Scan
+  (clickwin4 fc 224 465 -> "Acquiring scan").
+* 14:56: MEAS hit 1 at FUN_10017140 with ctx=02d5b360, stat totals and noise
+  table and inlut posted; the LEV deliver (dbg22_*) posted; clean detach.
+  "No scanning items" afterwards: the scan completed.
+* 15:58 Save As (clickwin4 cmd 57604 -> Enter -> replace Image1.tif -> y):
+  Image1.tif rewritten (70,754,726 B, 03:58 guest time); the old rocC was copied
+  to rocc_keep.tif first (sha256 identical to rocC.tif, 7df48b10...).
+* shutdown /s /t 0; host: qemu-nbd read-only -> `roc-re/captures/rocpair/rocD.tif`
+  (sha256 58a541121986d4a7ff4ffdd057fd8dbf4e1a8b74b8d62fabdc63477415e17641).
+
+### 3. What the live values were (this scan)
+
+| item | value |
+|---|---|
+| ctx+0x4/0x8 | 65536 / 65535 |
+| ctx+0x14..0x1a | 354 556 366 568 |
+| mode / gain (LEV) | 6 / 1 |
+| six k (at LEV) | 0.0828425363 0.0688930675 0.070859842 0.0932595059 0.0530174784 0.0817931518 |
+| ramp (at LEV) | 0.940877259 .. 5.21336412 (all 3 equal) |
+| ramp at MEAS | 0 (no preview had run; the measure is the first stage of the scan) |
+| ctx+0x2c / 0x40 / 0x44 / 0x48 (after FUN_100183a0) | 17.7420769 / 22795.123 / 65416.1445 / 8404.10352 |
+| ctx+0x58 (49150/LUT[65535]) | 11772.4248 11996.5918 8504.53125 |
+| ctx+0x4c (1/that) | 8.49442658e-05 8.33570011e-05 0.000117584379 |
+| stat nonzero cells / total | 809 / 76.95, 788 / 220.25, 801 / 212.88 (max 1) |
+| noise table ch0 | 47 flat, rises to ~159 mid, ~150 top |
+| inlut[65535] | 4.17501068 4.09699678 5.77927208 |
+| level LUT R | [0]=0 [16384]=20631.5 [32768]=54658.3 [65535]=65535 |
+| level LUT G | [0]=528.3 [4096]=11059 [32768]=60470.5 [65535]=65535 |
+| level LUT B | [0..4096]=0 [32768]=13448 [65535]=65318.9 |
+
+The measure runs on the scan's own data: no preview was run this time and the
+ramp/k/level LUT were still 0 at MEAS entry, then set by the time of the apply
+stage.  (The earlier dbg19/21 runs had a preview first; the measure is a stage
+of the scan in both cases.)
+
+### 4. (1) FUN_10017140: BIT-EXACT on the live stat
+
+`17_f17140_model.py live23/dbg23_stat.bin live23/dbg23_noise.bin`
+-> max|diff| 0, 0 of 768 cells differing.  The stat->noise table step is now
+verified on live data, not only harness data (the harness n2d was sparse and
+built from the garbled raster).
+
+### 5. (2) FUN_100183a0: BIT-EXACT on the live noise table - and the f9 is NOT a leftover ST0
+
+`21_chain_live23.py` -> 196608 of 196608 floats equal, max|diff| 0.
+
+Two corrections to the 14:25-15:00 model, both read off the asm of
+FUN_100183a0 (0x100183a0) and FUN_100176b0 (0x100176b0):
+
+* the scale is per channel and is built from a per-channel table value:
+  asm 0x100183b6: `flds 0.4; fmuls ctx+0x2c; fsqrt` (x87 extended) then
+  `flds 0x100bf520 + ch*289*4` (= the ch-th 17x17 table's [0] entry),
+  `__ftol` -> int, `fildl`, `* (1/499)`, `* sqrt(...)`, `fld %st(0); fmul` ->
+  the square is stored as f32: `f9^2 = f32((n_int * f32(1/499) * sqrt(0.4*ctx[0x2c]))^2)`.
+  Not "ftol(ST0)*(1/499)*ST0 from the caller's leftover": a direct harness call
+  still gets the caller's stack because of how the two flds interact, but the
+  live arithmetic is this formula.  Solved ints for this scan: 259 / 288 / 286
+  (neighbours are wrong by 0.03 in the LUT, these give 0).
+* the accumulator is f32 at every step (fsts 0x24(%esp) after the add, and the
+  previous f is stored f32 at 0x10(%esp)); a float64 accumulator drifts by
+  ~1e-4 relative over 65536 steps.  With both fixed the three inluts are
+  bit-identical to the DLL's.
+* FUN_100176b0, same read: t = 255*(clamp(x,ctx48,ctx44)-ctx48)/(ctx44-ctx48)
+  in extended; n0 = ftol(noise[ch][i0]) and n1 = ftol(noise[ch][i1]) as ints
+  (the table is integer-valued), frac from modf, interp * f32(1/255) * ctx40.
+
+`roc-re/analysis/21_chain_live23.py` is the runnable form of (1)+(2)+(3).
+
+### 6. (3) The chain on the live inlut + live k + live level LUT vs rocD
+
+Chain (rocD*257 -> live inlut -> unmix(live six k) -> level(live level LUT,
+live ramp) /257) against rocD itself:
+
+| | R | G | B |
+|---|---:|---:|---:|
+| rocD mean | 107.47 | 112.36 | 119.09 |
+| out mean | 98.59 | 127.72 | 125.18 |
+| RMS | 12.29 | 21.38 | 13.50 |
+| meanabs | 9.23 | 19.75 | 11.80 |
+
+Same order as the dbg19 same-scan check (RMS 9.5/14.2/16.4).  This is not a
+fair end-to-end test and the .tif cannot make it one: the input the DLL is
+fed is the scanner's 16-bit raster, and the only stand-in we have from the
+host side is the 8-bit saved image x257.  What it does show is that the
+live-numbers chain is stable across scans (no scale error) and that the B
+channel is still the odd one out.
+
+### 7. Where that leaves ROC
+
+* stat -> noise table: exact (live).
+* noise table -> inlut: exact (live).
+* inlut / k / level LUT: exact against the DLL's own state at the apply stage.
+* Still not captured on a *real* 16-bit input-to-output pair: the scanner
+  raster (16-bit) and the resulting image in the same run.  That needs the
+  in_block dump at scan time (attachdbg23's deliver has out_block for block 0
+  and the UNMIX in_block dump: this run's dbg22_in.txt shows block 0 saturated
+  65535, as before) plus a full-frame raw dump, not just block 0.
+* Files: `roc-re/live23/` (copies of the dbg23_*/dbg22_* files),
+  `roc-re/captures/rocpair/rocD.tif`, host up/ originals.
+
 ## Open questions
 
 * Is ROC implemented in DRAGNKL1.dll (a stage program) or in the host?
