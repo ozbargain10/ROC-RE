@@ -70,31 +70,23 @@ Other established facts:
 
 ## Where the reference comes from
 
-`DRAGSetStatisticsImageInfo`, called from `CDRAGProcessCommand` vtable slot 7,
-takes an `IStratoDataSource` whose concrete class is made by the
-`IStratoManager` factory: Nikon Scan's own preview image
-(`CFrescoPreviewMaidImage` / `CFrescoMaidImage`, notification code 0x8001).
-The class lives in `STRATO3.DLL`. The host copies rows through `FUN_10018390`.
+Resolved 2027-01-01 00:25 (ROC.md, "opcode 6 vs the reference: CONFIRMED"):
+DRAGCore opcode 6 builds the statistics image inside `DRAGNKL1.dll` from the
+scan rows (inlut, 4x/8x downsample, 6-px edge fix, 5x5 median) and
+`FUN_10016e20` unmixes it into the 3 x 556 x 352 VST reference `FUN_10016230`
+consumes. The host's `DRAGSetStatisticsImageInfo` source (`STRATO3.DLL`
+`CFrescoPreviewMaidImage`) is not needed for a port.
 
 ## Still open
 
-The ways to obtain the reference outside Nikon Scan, in the order worth
-trying:
-
-1. ~~SCSI trace of Nikon Scan's own scan~~ - TRIED, CLOSED. The StorPort
-   provider logs nothing for a FireWire device; the SBP2 provider
-   {6710597f-...} captures 1516 events for Preview and 6238 for Scan, but
-   only fixed-shape WPP records (16/20/40 bytes) with no CDB, LBA or
-   transfer length. See ROC.md, Test A.
-2. **STRATO3.DLL** - decompile the producer of the Maid image; it may be a
-   plain downscale of data the scanner already sends.
-3. **Replay scanner** - a fake SCSI target replaying a recorded session so
-   Nikon Scan runs as a black-box oracle on arbitrary frames.
-4. Otherwise, the approximate ROC in `nkfilm/roc.py` is what ships.
+- A same-scan check against a real Nikon Scan ROC output: the port is
+  validated against the DLL's own dumps (bit-exact records/inlut/unmix, level
+  LUT r = 0.999) and runs end to end through Perf4000 (`perf4000 scan --roc 5`),
+  but no scan compared against a real Nikon ROC-on TIFF exists.
 
 ## Where things are on the machine this was done on
 
-- `~/AIWorkspace/roc-re/` - this repository.
+- `~/AIWorkspace/PROJECTS/Coolscan/roc-re/` - this repository.
 - `~/AIWorkspace/GEM-RE/harness/` - the Wine probes (`probe107`-`probe119`)
   and the live attach debuggers (`attachdbg14`-`attachdbg24`, `clickwin*`).
 - `~/AIWorkspace/gem-re/wine32/drive_c/drag/` - harness outputs
@@ -104,8 +96,9 @@ trying:
   `dbg19_inlut.bin`, `dbg23_*`.
 - `~/AIWorkspace/gem-re/win7vm.qcow2` - the Win7 VM with Nikon Scan 4.0.3
   (snapshot `after-nikonscan-install` is the clean one).
-- `~/AIWorkspace/nkscan-film/nkfilm/roc.py` - the approximate ROC,
-  `dllmeasure.py` - the `f9`/`f92` helpers.
+- `~/AIWorkspace/PROJECTS/Coolscan/nkscan-film/perf4000/roc.py` and
+  `roc_models.py` - the ported ROC chain; `dllmeasure.py` - the `f9`/`f92`
+  helpers.
 
 The 70 MB TIFF captures (rocA-rocE) were deleted after the work; their sha256
 and the way they were captured are in ROC.md (the rocA/rocB pair section,

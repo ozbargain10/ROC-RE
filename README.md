@@ -16,7 +16,7 @@ here.
 |---|---|
 | Target | `DRAGNKL1.dll` 4.0.3 (Windows x86) and the host `NikonScan4.ds`; scanner Nikon LS-4000 ED (IEEE 1394) |
 | Method | objdump and Ghidra 11.3.2; a Wine 32-bit harness calling the DLL's own functions; a Windows 7 VM with Nikon Scan and the scanner passed through, with an attach debugger that dumps the DLL's buffers at chosen call sites |
-| Status | **ROC is fully specified and verified** against the live DLL: the whole chain reproduces a real 16-bit scan to 0.013 of 65535. It is **portable**: the level stage's normalisation reference is built inside the DLL from the scan rows, by DRAGCore opcode 6 and the `FUN_10016e20` unmix (confirmed 2027-01-01 00:25, ROC.md "opcode 6 vs the reference: CONFIRMED"). `nkfilm/roc.py` carries an approximate ROC (percentile-based, not this algorithm) |
+| Status | **ROC is fully specified and verified** against the live DLL: the whole chain reproduces a real 16-bit scan to 0.013 of 65535. It is **portable**: the level stage's normalisation reference is built inside the DLL from the scan rows, by DRAGCore opcode 6 and the `FUN_10016e20` unmix (confirmed 2027-01-01 00:25, ROC.md "opcode 6 vs the reference: CONFIRMED"). Implemented in [Perf4000](https://github.com/ozbargain10/Perf4000) as `perf4000/roc.py` + `perf4000/roc_models.py` (it is host-side post-processing, so it lives there, not in the nkscan driver) |
 
 ## What is here
 
@@ -87,31 +87,28 @@ the highlights trimmed - an auto-levels curve with the unmix folded in. The
 earlier "ROC oracle" (`gem0` -> `gx0` of 25 Dec) turned out to be first-scan
 state, not ROC.
 
-## Why it is not in nkscan
+## Where the algorithm runs
 
-Everything above is known exactly except **where the reference image comes
-from**. The host passes it to the DLL with `DRAGSetStatisticsImageInfo`; the
-object is an `IStratoDataSource` whose concrete class is created by the
-`IStratoManager` factory and lives in `STRATO3.DLL` - Nikon Scan's internal
-preview image (`CFrescoPreviewMaidImage`, a Strato data-notification code
-0x8001). It is not a function of the frame nkscan can scan:
+The level stage's reference image turned out to be a function of the scan
+after all: DRAGCore opcode 6 builds it inside `DRAGNKL1.dll` from the scan rows
+(inlut, 4x or 8x downsample, 6-px edge fix, 5x5 median), and `FUN_10016e20`
+unmixes it into the 3 x 556 x 352 VST reference `FUN_10016230` consumes. That
+is the CONFIRMED result of 2027-01-01 00:25-00:30 (ROC.md, "opcode 6 vs the
+reference: CONFIRMED"), so no Nikon Scan host and no STRATO3 data source are
+needed.
 
-- nkscan metering prescan (patched to dump its planes) - r 0.02..0.11,
-- prescan / 500 dpi / 4000 dpi downscaled to 354 x 556, raw, log, VST - best 0.31,
-- a sliding search over 216 scale/orientation variants - best 0.56, no peak,
-- the unit's own dpi ladder (333 / 363 / 400, the reference's own sampling
-  density) - best 0.12,
-- scanner read-out records 80h (histogram), 8Ch, 8Dh - none carries a raster.
+The chain is implemented in [Perf4000](https://github.com/ozbargain10/Perf4000)
+(`perf4000/roc_models.py` is the ported chain, `perf4000/roc.py` wraps it in
+the positive gamma-2.2 domain Nikon Scan uses and row-tiles it over a full
+4000 dpi frame). It is not in nkscan: nkscan is the driver, ROC is host-side
+post-processing, so it belongs in the application that scans with it.
 
-So a non-Nikon implementation can reproduce every stage but the level LUT's
-reference, and with the reference absent the level stage (the visible part of
-ROC) cannot run. The routes that remain are recorded in
-[PROGRESS.md](PROGRESS.md): a SCSI trace of Nikon Scan's own scan, the Strato3
-plugin, or replaying a recorded session to use Nikon Scan as an oracle.
-
-`nkfilm/roc.py` therefore ships an approximate ROC (a per-channel percentile
-normalisation, modelled on nkcolor's), clearly labelled approximate, and
-`nkfilm/gem.py` does not use the ROC machinery.
+What is verified: records, statistic, noise table, inlut, crosstalk and unmix
+bit-exact against the live DLL dumps, the level LUT r = 0.999 against the live
+capture, and the whole chain end to end on the real scanner through Perf4000
+(`perf4000 scan --roc 5`). The steep, dark part of the curve is the DLL's own
+level LUT (its live output crushes R and B below about 8000) — a flash frame
+comes out dark with about 30 % below black, in the port as in the DLL.
 
 ## Not included
 
@@ -121,6 +118,8 @@ binaries is redistributed.
 
 ## Related
 
+- [Perf4000](https://github.com/ozbargain10/Perf4000) - the scanner app; carries
+  this chain as the Digital ROC implementation.
 - [GEM-RE](https://github.com/ozbargain10/GEM-RE) - Digital GEM, the grain
   reduction; the harness, the VM setup and the DLL analysis machinery.
 - [nkscan](https://github.com/activexray/nkscan) - the open-source Coolscan
