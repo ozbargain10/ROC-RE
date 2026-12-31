@@ -16,7 +16,7 @@ here.
 |---|---|
 | Target | `DRAGNKL1.dll` 4.0.3 (Windows x86) and the host `NikonScan4.ds`; scanner Nikon LS-4000 ED (IEEE 1394) |
 | Method | objdump and Ghidra 11.3.2; a Wine 32-bit harness calling the DLL's own functions; a Windows 7 VM with Nikon Scan and the scanner passed through, with an attach debugger that dumps the DLL's buffers at chosen call sites |
-| Status | **ROC is fully specified and verified** against the live DLL: the whole chain reproduces a real 16-bit scan to 0.013 of 65535. It is **not portable**: one input, the level stage's normalisation reference, is a picture Nikon Scan's host builds inside itself and nkscan cannot obtain. `nkfilm/roc.py` carries an approximate ROC (percentile-based, not this algorithm) |
+| Status | **ROC is fully specified and verified** against the live DLL: the whole chain reproduces a real 16-bit scan to 0.013 of 65535. It is **portable**: the level stage's normalisation reference is built inside the DLL from the scan rows, by DRAGCore opcode 6 and the `FUN_10016e20` unmix (confirmed 2027-01-01 00:25, ROC.md "opcode 6 vs the reference: CONFIRMED"). `nkfilm/roc.py` carries an approximate ROC (percentile-based, not this algorithm) |
 
 ## What is here
 

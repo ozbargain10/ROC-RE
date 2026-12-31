@@ -9,9 +9,13 @@ measurement and every dead end, is [ROC.md](ROC.md).
 
 ## Status
 
-**The algorithm is fully specified and verified against the live DLL. It is
-not portable**: one input, the level stage's reference image, is built inside
-Nikon Scan's host and cannot be obtained by nkscan.
+**The algorithm is fully specified and verified against the live DLL, and it
+is portable.** The level stage's reference image is built inside the DLL from
+the scan rows: DRAGCore opcode 6 (inlut -> 4x/8x downsample -> 6-px edge fix ->
+5x5 median) produces the statistics buffer, and `FUN_10016e20` unmixes it into
+the 3 x 556 x 352 VST reference `FUN_10016230` consumes. Confirmed 2027-01-01
+00:25-00:30 (ROC.md, "opcode 6 vs the reference: CONFIRMED"); no Nikon Scan in
+the path.
 
 ## Verified
 

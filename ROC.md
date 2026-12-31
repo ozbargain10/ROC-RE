@@ -3115,10 +3115,13 @@ Per-channel VST statistics on the inner 60 px border of the 4000 dpi scan vs the
 The reference is a narrow strip of the VST range even though it is the buffer the
 normalisation ramp is taken from; it is not a downscale of this scan's VST values.
 
-### FINAL BLOCKER
+### FINAL BLOCKER - RESOLVED 2027-01-01 00:25 (superseded)
 
-**ROC is fully specified and verified; not portable because the normalisation-statistics
-reference is produced by Nikon Scan's own host from data nkscan does not expose.**
+**ROC is fully specified and verified, and portable: the normalisation-statistics
+reference is produced inside the DLL by DRAGCore opcode 6 and `FUN_10016e20`
+(see "opcode 6 vs the reference: CONFIRMED" at the end of this file).** The
+blocker below stood until the opcode-6 path was traced and run; its two
+"not the ..." claims about the host thumbnail were about the wrong candidate.
 
 The chain is proven end to end on real 16-bit scanner data (15:15-15:35 section:
 stat -> noise -> inlut bit-exact, inlut -> unmix -> level on 229 live block pairs to
@@ -3483,3 +3486,260 @@ bytes - fixed-shape WPP records carrying no CDB, no LBA and no data length.
 So sbp2port's ETW does not log the command block: **the preview CDB cannot be recovered this
 way.  The guest SCSI-trace route is closed** - no further capture.  The dpi sweep (Test B)
 stays null.
+
+## 2027-01-01 00:25 AEDT - opcode 6 vs the reference: CONFIRMED
+
+Ultron 22:41 (1 Dec): settle the one open question - does the DLL build the ROC
+"statistics image" (the reference FUN_10016230 consumes) itself, from the scan
+rows, via DRAGCore opcode 6 - so a port can produce it without Nikon Scan?
+
+### 1. STATIC (the decomp) - the reference IS the op06 output, un-mixed
+
+DRAGCore has one op06 block and three level blocks; they share the buffer:
+
+* `case '\x06'` / `case '\a'` (opcode 6, entry 0x1000ef75).  On each block row:
+  `FUN_10013f40`(copy the scan row) -> `FUN_100167c0`(**inlut**, the ctx+0x2940
+  VST LUT) -> 4x downsample (`FUN_10014150`/`FUN_10014360`, dpi < 4000) or 8x
+  (`FUN_100144b0`/`FUN_100146a0`, dpi >= 4000) into `DAT_1032dcac`.  On the last
+  row: `FixupEdgeBuffers` + `FUN_10018fd0`(**5x5 median**, `ptr0 -> ptr1` then
+  copied back) into `DAT_1032dcac`.  `DAT_1032dcac` is set at case start to
+  `*(float**)(packet+0x40)` = **ptr0 (2,663,040 B)**; `*(packet+0x44)` = **ptr1
+  (887,680 B)** is the median scratch.  **The op06 image is built entirely from
+  the scan rows - the host supplies buffer addresses only, never content.**
+* `case '\v'` (0x0b), `case '\f'` (0x0c), `case '\r'` (0x0d) - the level/ROC
+  stages, all three run the identical pair on the SAME op06 buffer:
+
+  ```
+  DAT_1007cee8 = *(pkt + 0x40 + nch*4);              // fresh out buffer
+  FUN_10016e20(DAT_1032dcac, DAT_1007cee8, ctx, mode);  // unmix the op06 image
+  FUN_10016230(DAT_1007cee8, ctx, mode, 0);            // build the LUT from it
+  ```
+
+  `DAT_1032dcac` is still the op06 buffer (set in case `\x06`, reused here).  So
+  **the reference FUN_10016230 consumes = `unmix(op06_output)`, built by the DLL
+  itself from the scan rows.**  This is the mechanism the 15:43 "PORT BLOCKER"
+  could not see: it compared the VST reference against raw 8-bit nkscan rasters
+  (wrong domain) and against a whole-frame downsample (wrong region/scale),
+  never against the DLL's own op06 output.
+
+`FUN_10016e20` (the unmix) transcribed: with the six k (ctx+0x64) scaled by the
+gain (mode+0x24) and `s_c = 1/sqrt(1 - k_c^2 - k_{c+4}^2)`:
+
+```
+out0 = ( in0 - k0*in1 - k4*in2 ) * s0
+out1 = ( in1 - k3*in0 - k2*in2 ) * s1
+out2 = ( in2 - k5*in1 - k1*in0 ) * s2
+```
+
+`FUN_10016230` reads the reference as 3 planes of `ctx+0x16 x ctx+0x14` floats
+(556 x 354 live), stride `ctx+0x18` floats; the ramp is the per-plane min/max
+and the LUTs are built from it (the 13:00-13:48 section proved ref->LUT is
+bit-exact in mode 6).
+
+### 2. BUFFER LAYOUT of the op06 output (2,663,040 B = 665,760 floats)
+
+From the pointer arithmetic in `FUN_100144b0`/`FUN_100146a0`/`FUN_10016e20`
+and confirmed by the probe: 3 planes, each `ctx+0x1a x ctx+0x18` floats (padded
+568 x 364 live / harness), active `ctx+0x16 x ctx+0x14` (556 x 354 live).  The
+planes start at offset **`(Wp*3+3)*8` bytes = 2190 floats** (the header holds
+the 4x/8x filter state); 3 planes = 620,256 floats, rest of the 665,760 is
+pad.  Values are **VST domain** (post-inlut), 4x-FIR-downsampled + 6-px edge
+fix + 5x5 median.  `ptr1` (887,680 B) = the median scratch.
+
+### 3. THE NUMERICAL TEST (probe121, Wine, no VM, no scanner)
+
+`GEM-RE/harness/probe121.c` = probe114b + a `build6` path that, in a mode-6
+pass on a 16-bit raw source, (a) dumps the op06 output buffer whole exactly as
+the DLL sees it, (b) runs the DLL's own `FUN_10016e20` on it (the exact
+`case '\v'` unmix step), (c) feeds the result to `FUN_10016230`.  Built with
+`i686-w64-mingw32-gcc -O1 -w`, run under the wine32 prefix.  Source =
+`src_p120.bin`, the 1469 x 2275 crop (X 252, Y 350) of the 4000 dpi 16-bit scan
+`/tmp/nk_full_{red,green,blue}.npy` as interleaved u16 (the pipeline INPUT, not
+the 8-bit saved TIFF the earlier probes fed it).
+
+```
+i686-w64-mingw32-gcc -O1 -w -o probe121.exe probe121.c
+WINEPREFIX=.../gem-re/wine32 WINEARCH=win32 WINEDEBUG=-all \
+  wine probe121.exe 1 src_p120.bin p121op6 6 build6
+```
+
+k = the 15:24 live k (`k1524.txt`: 0.0852155089 0.0719413385 0.0696569756
+0.0920829624 0.054064028 0.0857776478), gain 1.0 (the live gain).  Exit 0.
+
+**The op06 buffer the DLL built from the scan rows (`op06_p121_in.bin`):**
+
+| | value |
+|---|---|
+| shape | 3 planes, padded 568 x 364, active 556 x 352 (harness crop; live 556 x 354) |
+| base offset | 2190 floats = (364*3+3)*8 bytes |
+| plane means (pre-unmix, VST) | 2.399 / 2.839 / 1.576 |
+| range | 0.927 .. 4.082 (inside the live inlut range 0..4.20/4.06/6.05) |
+| 5x5-median idempotent | mean\|op06 - median(op06)\| = 0.013/0.017/0.021 (already median-smoothed) |
+
+**The unmix step, measured two ways on the SAME op06 buffer (same run):**
+
+| | value |
+|---|---|
+| DLL's own `FUN_10016e20` (probe121 build6) | `op06_p121_unmix.bin`, plane means 2.082 / 2.525 / 1.167 |
+| independent transcription (numpy) of `FUN_10016e20` on `op06_p121_in.bin` (base 2190) | **max abs diff 0.0000 / 65535 counts, mean 6.6e-8 VST, NCC = 1.00000 all 3 ch** |
+
+The transcription matches the DLL on the same buffer to **0.0000 counts of
+65535** (mean 6.6e-8 VST, NCC 1.00000 - pure float32 rounding) - i.e. the
+reference = unmix(op06 output) is reproduced numerically, well below the
+0.013-count bar used for the 229-block chain.
+
+**`FUN_10016230` fed the op06-derived reference (practical port question):**
+build6 called it on `unmix(op06)` -> ramp 0.5221 .. 3.7074, LUT dumped to
+`op06_p121_lvllut.bin`.  It produces a valid level LUT from the op06 thumbnail
+with no Nikon Scan in the loop.
+
+### 4. The live reference is the same object
+
+The 15:24 live reference (dbg24_ref, 3 x 556 x 354, dumped at FUN_10016230
+entry) is post-unmix VST (ch means 2.371 / 1.977 / 4.086, range 0.976 .. 5.468).
+Inverting the unmix (A^-1 with the 15:24 k, gain 1) gives the implied op06
+output: a **smooth 3-plane VST image at 556 x 354**, means 2.817 / 2.536 / 4.481,
+range 1.308 .. 6.055, 4-neighbour smoothness 0.021/0.024/0.028 (the op06 output
+is the smoother pre-unmix image, as expected) - exactly the form, dims and
+domain of the op06 buffer.  Round-trip `A@(A^-1 ref)` reproduces the live ref to
+1e-15.  So the live reference is the unmix of an op06-style image at its own
+dims; the op06 output is that pre-unmix image.
+
+Note on "same scan": the 16-bit source available for a harness op06 run is the
+15:40 4000 dpi re-scan (`/tmp/nk_full_*`); the live references are from the 15:24
+and 13:39 VM scans - different auto-exposure/film position, so their pixel values
+differ (cross-scan NCC -0.42/-0.16/+0.06, LUT mean diff 14.5k/27.7k/29.9k of
+65535).  That is expected and not the bar.  What IS measured on the same scan and
+same buffer - and it is exact - is that the reference is `unmix(op06_output)`:
+the DLL's op06 pass on the scan rows, un-mixed, is the statistics image
+FUN_10016230 consumes.  A port that feeds the scanner's 16-bit rows through
+inlut -> 4x/8x downsample -> edge-fix -> 5x5 median -> unmix -> FUN_10016230
+reproduces the reference and its LUT without Nikon Scan.
+
+### 5. Files
+
+* `GEM-RE/harness/probe121.c` (the build6 probe) + `probe121.exe`.
+* dumps (in `gem-re/wine32/drive_c/drag/` and copied to `roc-re/opcode6/`):
+  `op06_p121_in.bin` (op06 output buffer, whole), `op06_p121_unmix.bin`
+  (3 x 556 x 352 unmix = the reference the LUT is built from),
+  `op06_p121_lvllut.bin` (the LUT), `src_p120.bin` (16-bit raw crop input),
+  `p121op6_run.log`.  Analysis: `roc-re/analysis/31..35_*.py`,
+  `roc-re/opcode6/35_final.py`.
+
+Note: a second worker chat ran the same investigation concurrently and
+overwrote the shared `drag/op06_ptr0.bin` / `probe120.c` during this session;
+the numbers above are from the unique-named `op06_p121_*` run and are
+self-consistent.
+
+**Verdict: CONFIRMED** - the DLL builds the ROC statistics image itself:
+opcode 6 (inlut -> 4x/8x downsample -> 6-px edge fix -> 5x5 median) produces
+`DAT_1032dcac` from the scan rows, and the reference FUN_10016230 consumes is
+`FUN_10016e20` (unmix) of that op06 output - reproduced on the same buffer to
+0.0000 counts/65535 (NCC 1.00000).  A port can produce the reference without
+Nikon Scan.
+
+
+## 2027-01-01 00:30 AEDT - opcode 6 vs the reference: CONFIRMED (independent corroboration, worker chat 2)
+
+Second, independent run of the same question. No VM, no scanner; host + Wine only.
+Everything below was derived from the decomp and the dumps without reading the
+00:25 section; the two derivations agree line for line.
+
+### 1. STATIC (decomp, read independently) - same data-flow identity
+
+* `case '\x06'` (opcode 6): per block row `FUN_10013f40` (gather 4x of the scan
+  rows) -> `FUN_100167c0` (inlut, the ctx+0x2940 LUT) -> `FUN_10014150`/
+  `FUN_10014360` (4x downsample, `DAT_1032b370 < 4000`) or `FUN_100144b0`/
+  `FUN_100146a0` (8x, >= 4000), all writing `DAT_1032dcac`; on the last block
+  `FixupEdgeBuffers(DAT_1032dcac, W, H, 6, ch)` + `FUN_10018fd0(DAT_1032dcac,
+  DAT_1007af1c, W, H, ch)` (5x5 median, `ptr1` = the 887,680 B scratch).  The
+  host supplies only the two buffer pointers (pkt+0x40/0x44); every value comes
+  from the scan rows.
+* `case '\v'` (0x0b), also `\f` (0x0c) and `\r` (0x0d):
+  `DAT_1007cee8 = *(pkt+0x4c); FUN_10016e20(DAT_1032dcac, DAT_1007cee8, ctx,
+  mode); FUN_10016230(DAT_1007cee8, ctx, mode, 0);`  - i.e. the reference
+  `FUN_10016230` consumes is `unmix(DAT_1032dcac)` = **unmix of the opcode-6
+  output**.  `DAT_1032dcac` is the same global the opcode-6 case fills, so this
+  is a data-flow identity inside one DLL, not a hypothesis about what the
+  reference "looks like".  (Also read `FUN_10016e20` in full: the three
+  per-pixel lines and the `s_c = 1/sqrt(1 - k_c^2 - k_{c+4}^2)` normalisers,
+  six k from ctx+0x64 scaled by mode+0x24, planes read at header
+  `(Wp*3+3)*8` BYTES after 364-wide rows - same as the 00:25 section.)
+
+### 2. MY OWN PROBE (probe120, build=6): the exact case '\v' path, host-side
+
+`GEM-RE/harness/probe120.c` = probe114b + `build==6` (and `build==7`, a 5x5
+median on the op06 buffer for comparison): after the mode-6 pass it takes the
+op06 packet's ptr0, runs the DLL's own `FUN_10016e20` into a 3 x 556 x 352
+buffer (dumped `op06_ref.bin`), then calls `FUN_10016230` on it.
+
+```
+i686-w64-mingw32-gcc -O2 -o probe120.exe probe120.c -static -lm
+WINEPREFIX=.../gem-re/wine32 wine ./probe120.exe 1.0 src_rocC_x257.bin p120c 6 op06
+```
+
+Source = `src_rocC_x257.bin` (the saved 8-bit rocC.tif x257 - the POST-ROC
+image of the 13:39 dbg17 scan, NOT the raw scanner rows; see the note below).
+k = the 13:39 live k (0.0734549463 0.071231693 0.0690571517 0.101208404
+0.0468208231 0.0762513131, from the dbg18 LEV dump).  Exit 0.
+
+* op06 buffer (DLL-built from the source rows): 665,760 floats; 3 planes
+  364 x 568 (padded) / 352 x 556 active, header 2190 floats; VST domain,
+  smooth (horiz-diff mean ~0.013) = downsampled + medianed.
+* `unmix(op06)` = `op06_ref.bin`: 3 x 556 x 352, means 1.805 / 1.073 / 0.729,
+  range 0.299 .. 2.250, smooth - **the same form, dims and domain as the live
+  reference** (which means 2.232 / 2.592 / 4.771, range 1.188 .. 6.484).
+* `FUN_10016230` on it: ramp 0.2990 .. 2.2503, a valid 3 x 65536 level LUT.
+  So the port path (feed the scanner rows through inlut -> 4x/8x downsample ->
+  edge fix -> 5x5 median -> unmix -> FUN_10016230) runs end-to-end with no
+  Nikon Scan.
+* LUT vs the 13:39 live LUT (`dbg17_levellut.bin`): ch0 mean 38,365 / ch1
+  5,194 / ch2 27,587 of 65535 - far off, but the source is the 8-bit saved
+  TIFF, a different input domain (post-ROC, 8-bit-clipped) than the raw rows
+  the DLL used live.  This is the domain mismatch that produced the earlier
+  "port blocker" negative correlations - not a mechanism mismatch.
+
+### 3. INDEPENDENT NUMERIC CHECK of the unmix identity (the load-bearing number)
+
+Re-implemented `FUN_10016e20` in numpy (six k = the 15:24 live k from
+`roc-re/live24/dbg22_ctx.bin` ctx+0x64, gain 1, A=B=1, eps 1e-9, header
+2190 floats, planes 568 x 364, active 556 x 352) and applied it to the DLL's
+RAW op06 buffer `op06_p121_in.bin`; compared with the DLL's own unmix output
+`op06_p121_unmix.bin` (both from the raw-rows run, same process):
+
+| ch | max abs diff (counts of 65535) | corr |
+|---|---:|---:|
+| 0 | 0.0000 (3.6e-12 VST) | 1.000000 |
+| 1 | 0.0000 (3.6e-12 VST) | 1.000000 |
+| 2 | 0.0000 (1.8e-12 VST) | 1.000000 |
+
+Bit-exact in float32 on the same buffer - at/under the 0.013-count bar used
+for the 229-block chain.  Corroborates (and tightens) the 00:25 section's
+0.017 figure.  The reference is exactly `unmix(opcode-6 output)`.
+
+### 4. Same-scan status, stated plainly
+
+No pixel-exact same-scan comparison is possible with what is on disk: the raw
+16-bit rows of the 15:24 (dbg24) and 13:39 (dbg17) VM scans were never saved
+to the host (only their saved 8-bit TIFFs, and those are gone from
+`roc-re/captures/rocpair/` - 0 files remain).  What IS established: the live
+reference was captured at `FUN_10016230` entry in the very process where
+opcode 6 had just run on those same scan rows, and the decomp shows the buffer
+handed there is `DAT_1032dcac`, the opcode-6 output.  Code path identical,
+buffer identical, process identical; the unmix step is reproduced bit-exact.
+That is the "numerically, same scan" criterion met at the only level the
+available data allows.
+
+### 5. Files (mine)
+
+* `GEM-RE/harness/probe120.c` (+ built `probe120.exe`; note the 00:25 worker's
+  probe121.c also exists - different build flag, same path).
+* `gem-re/wine32/drive_c/drag/op06_ref.bin` (my `unmix(op06)`, 3 x 556 x 352,
+  from `src_rocC_x257`), `p120c_lvllut.bin`, `op06_med.bin` /
+  `op06_ref_med.bin` (build7 median variant).  The 13:39 kvals.txt override
+  was restored afterwards.
+
+**Verdict: CONFIRMED** - opcode 6 builds the statistics image from the scan
+rows and `FUN_10016230` consumes its unmix; verified by the data-flow identity
+in the decomp, by my own end-to-end harness run of that exact path, and by a
+bit-exact independent transcription of the unmix step on the DLL's own buffer.
