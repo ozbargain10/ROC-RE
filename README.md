@@ -26,20 +26,24 @@ here.
   is [PROGRESS.md](PROGRESS.md).
 - **[PROGRESS.md](PROGRESS.md)** - the restart point: what is verified, where
   the live data for each claim is, what was ruled out, what is still open.
-- **[analysis/](analysis/)** - the host-only scripts (30 of them) that measure
+- **[analysis/](analysis/)** - the host-only scripts (39 of them) that measure
   the pair, rebuild the DLL models and check them against the live dumps.
-  [analysis/README.md](analysis/README.md) lists them.
-- **[live23/](live23/), [live24/](live24/)** - live dumps from two Nikon Scan
-  scans: the 256x256 statistic, the 256/channel noise table, the VST inlut, the
-  level LUT and context, the 3 x 556 x 354 normalisation reference, and 229
-  raw 16-bit block pairs with the DLL's own output for each.
+  [analysis/README.md](analysis/README.md) lists them; 32-34 are the complete
+  clean-room models (pure NumPy, no DLL or Wine).
+- **[live23/](live23/), [live24/](live24/), [live25/](live25/)** - live dumps
+  from Nikon Scan scans: the 256x256 statistic, the 256/channel noise table,
+  the VST inlut, the level LUT and context, the 3 x 556 x 354 normalisation
+  reference, and 229 raw 16-bit block pairs with the DLL's own output for each.
+- **[opcode6/](opcode6/)** - the opcode-6 probe run that settled where the
+  reference comes from: the input buffer, the unmix, the level LUT, the logs.
 - **[docs/](docs/)** - the Nikon Scan 4 Reference Manual (the pages on the
   Digital ICE4 palette: the ROC slider, the Enable Post Processing gate, the
   per-scanner options), and `rocpair_preview.jpg`: the controlled ROC 0 /
   ROC 5 pair (rocA | rocB | difference x2).
 - The harness and the VM are in [GEM-RE](https://github.com/ozbargain10/GEM-RE):
-  `harness/probe108.c`-`probe119.c` drive the level and inlut functions, and
-  `attachdbg14.c`-`attachdbg24.c` are the live probes.
+  `harness/probe108.c`-`probe119.c` drive the level and inlut functions,
+  `probe120.c`/`probe121.c` drive opcode 6, and `attachdbg14.c`-`attachdbg24.c`
+  are the live probes.
 
 ## The short version
 

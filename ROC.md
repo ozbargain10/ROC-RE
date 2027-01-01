@@ -3624,7 +3624,7 @@ reproduces the reference and its LUT without Nikon Scan.
   (3 x 556 x 352 unmix = the reference the LUT is built from),
   `op06_p121_lvllut.bin` (the LUT), `src_p120.bin` (16-bit raw crop input),
   `p121op6_run.log`.  Analysis: `roc-re/analysis/31..35_*.py`,
-  `roc-re/opcode6/35_final.py`.
+  `analysis/39_op06_final.py`.
 
 Note: a second worker chat ran the same investigation concurrently and
 overwrote the shared `drag/op06_ptr0.bin` / `probe120.c` during this session;

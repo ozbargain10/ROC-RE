@@ -62,6 +62,26 @@ Python 3 with numpy and scipy:
 `dll_measure.py` is the shared model module: level, mask, record, statistic,
 noise table and inlut, plus the `f9` / `f92` helpers.
 
+## 32-34: complete clean-room ROC models (no DLL / Wine dependency)
+
+These three scripts use repo-relative paths and require only Python 3 + NumPy:
+
+| script | what it models |
+|---|---|
+| 32_opcode5_model.py | Opcodes 3-5 (`FUN_100184c0` spectral whitening, `FUN_100194b0` mask2 flatness weight, `FUN_100195b0` mask1 phase coherence, `FUN_100192f0` `S < 1.5/2.0` gain steps and range split) + `FUN_10016830` unmix (`0.35` floor) + all 6 Nikon scanner profiles |
+| 33_f16230_model.py | `FUN_10016230` level LUT builder (`0x10015160` global min/max, `0x10021b90` Local Color with priors `R=0.0, G=-0.2, B=+0.6`, `0x10020e30` 6th-power neutral Red/Blue alignment, `0x10021610`/`0x10021940` damped histogram leveling, `0x10015cc0` LUT composition); verified against `live24/dbg24_ref.bin` -> `live24/dbg22_levellut.bin` (`r = 0.9991..0.9993`, `MAE = 4.2..6.1 / 255`) |
+| 34_roc_standalone.py | End-to-end pure-Python Digital ROC (`inlut` + Opcodes 3-5 + Opcode 6 4x/8x thumbnail & 5x5 median `0x10018fd0` + `FUN_10016230` + `FUN_100156a0`) with built-in `live23`/`live24` self-checks |
+
+## 36-39: the opcode 6 reference, settled (2027-01-01 00:25)
+
+| script | what it measures |
+|---|---|
+| 31_op06_unmix.py | `FUN_10016e20` unmix of the opcode-6 buffer (probe120/121) against the 3x556x354 VST reference |
+| 36_op06_same_scan.py | the same scan through the opcode 6 builder: thumbnail vs the live `dbg24_ref.bin` |
+| 37_op06_prep_src16.py | cuts the 1456x2272 4000 dpi crop the harness probe is fed |
+| 38_op06_compare.py | the numeric comparison tables for the CONFIRMED section of ROC.md |
+| 39_op06_final.py | the final write-up numbers (unmix match 0.0000 counts, level LUT ramp) |
+
 ## Inputs the later scripts expect
 
 | path | what |

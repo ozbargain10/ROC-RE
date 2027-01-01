@@ -28,6 +28,9 @@ the path.
 | the unmix on a live row | `FUN_10016830` | exact to 3.7e-7 | `analysis/21_chain_live23.py` |
 | per-block record (level, noise, weight) | `FUN_1001a600` | ratio 1.0000 on live data | `analysis/27_record_model.py` |
 | the level of a block from its 16x16 pixels | `FUN_10012980` | worst 0.002 over 330 records | `analysis/20_level_model.py` |
+| opcodes 3-5 whitening & crosstalk estimator (clean-room Python) | `0x100184c0`, `0x100192f0` | synthetic sweep + `live24` unmix 0.0130 / 65535 | `analysis/32_opcode5_model.py` |
+| reference -> level LUT (pure Python, no Wine) | `FUN_10016230` | exact ramp `[0.976238, 5.467726]`, r = 0.9991..0.9993, MAE 4.2..6.1 / 255 | `live24/dbg24_ref.bin` -> `dbg22_levellut.bin`, model `analysis/33_f16230_model.py` |
+| standalone end-to-end pure-Python ROC | Opcodes 0-6 + 11 | `live23` bit-exact + `live24` r >= 0.9991 + synthetic smoke test | `analysis/34_roc_standalone.py` |
 
 Numbers for the two scans in `live23/` and `live24/`: mode word 6, gain 1 at
 slider 5, six coefficients in the low 0.07-0.10 range, ramp 0.94..5.21 and
@@ -52,6 +55,27 @@ Other established facts:
   means R 134.65 / 120.00 / 126.93 (ROC 0) -> 128.24 / 127.60 / 129.94
   (ROC 5): R -4.8 %, G +6.3 %, B +2.4 %; blacks crushed to about 16, mids
   lifted, highs trimmed. Preview `docs/rocpair_preview.jpg`.
+- **Forced gamma 2.2 in 16-bit mode:** in Nikon Scan's `DetermineDownloadGamma`,
+  16-bit scans download at gamma `1.0` when ROC/GEM are off (unless a global CMS
+  pref is set), **but enabling ROC or GEM forces download gamma `2.2`**.
+- **Scanner codes (`DRAGNew` ID -> internal `params+0x00`):** LS-8000 `2->8`,
+  LS-4000 `5->6`, LS-IV `6->7`, LS-9000 `7->14`, LS-5000 `8->12`, LS-V `9->13`
+  (all use weight floor `0.3162 = 1/sqrt(10)` and `shadow_lift = 0.0`).
+- **Negatives / Kodachrome:** negative inversion, orange-mask removal and
+  Kodachrome calibration happen in the MAID driver before ROC runs; polarity
+  (`params+0x28`) is hardcoded to `0` by the host and its only reader
+  (`0x10022be0`) returns identical constants either way.
+- **Post-ROC `_R` ICC profile swap:** when Nikon Scan CMS is enabled and ROC has
+  run, the scanner input ICC profile is swapped from the film-specific profile
+  (`_P`, `_N`, `_K`, `_MN`) to the `_R` variant (e.g. `NKLS4000LS40_R.icm`),
+  regardless of film type. Nikon's `.icm` files use a non-standard `nkpf`
+  device class that must be patched to `scnr` in memory for standard ICC engines.
+- **Original ASF bugs in `DRAGNKL1.dll`:**
+  1. `0x100192f0`: all six `k_ij` zero-range guards check `d[0] + d[1] == 0`
+     instead of `d[i] + d[j] == 0`.
+  2. `0x10019306`: `R[i]` is left uninitialised if `acc[i+3] == 0`.
+  3. `0x10021610`: if alignment overflows the 64-bin headroom on extreme crops,
+     a negative histogram count hits `pow(neg, 0.2) = NaN` -> solid black output.
 - **The 25 Dec `gem0` -> `gx0` "ROC oracle" is not ROC.** `gem0` is the first
   scan of its session; the difference is first-scan state, auto-exposure or
   level settings.
