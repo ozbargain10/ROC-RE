@@ -113,12 +113,12 @@ consumes. The host's `DRAGSetStatisticsImageInfo` source (`STRATO3.DLL`
 - `~/AIWorkspace/PROJECTS/Coolscan/roc-re/` - this repository.
 - `~/AIWorkspace/GEM-RE/harness/` - the Wine probes (`probe107`-`probe119`)
   and the live attach debuggers (`attachdbg14`-`attachdbg24`, `clickwin*`).
-- `~/AIWorkspace/gem-re/wine32/drive_c/drag/` - harness outputs
+- `~/AIWorkspace/PROJECTS/Coolscan/gem-re/wine32/drive_c/drag/` - harness outputs
   (`records_measure.bin`, `n2d_measure.bin`, `noisetab2.bin`,
   `invst_rebuilt.bin`, `src_seen.bin`, logs `p1xx*.log`).
-- `~/AIWorkspace/gem-re/up/` - the live dumps (`dbg17`..`dbg24_*`),
+- `~/AIWorkspace/PROJECTS/Coolscan/gem-re/up/` - the live dumps (`dbg17`..`dbg24_*`),
   `dbg19_inlut.bin`, `dbg23_*`.
-- `~/AIWorkspace/gem-re/win7vm.qcow2` - the Win7 VM with Nikon Scan 4.0.3
+- `~/AIWorkspace/PROJECTS/Coolscan/gem-re/win7vm.qcow2` - the Win7 VM with Nikon Scan 4.0.3
   (snapshot `after-nikonscan-install` is the clean one).
 - `~/AIWorkspace/PROJECTS/Coolscan/nkscan-film/perf4000/roc.py` and
   `roc_models.py` - the ported ROC chain; `dllmeasure.py` - the `f9`/`f92`

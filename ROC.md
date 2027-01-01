@@ -49,7 +49,7 @@ note, 2026-12-2x) - remember that when capturing reference pairs.
 | Windows NikonScan4.ds | Ghidra project `ns4.rep` (imported), `decomp_nikonscan4.c` | 2,330,624 B from the installer listing; the binary itself is inside the VM image |
 | Mac Nikon Scan 4 (classic PPC) | `~/AIWorkspace/nikonscan-mac/mac_extracted/files/` | 683 files at 69.8 MB, extracted from the Installer VISE archive (`mac_installer_classic.bin`, EN) with `installer-vise`; `DRAGNKL1` (707,280 B PEF), `DRAGNKL1 Classic` (705,125 B), `Nikon Scan 4` / `Nikon Scan 4 PI` PEFs, `ICENKNX2`, `ICENKNL1`, `DICE.shl` (ICE), LS4000/LS5000 modules |
 | Mac volume | `~/AIWorkspace/nikonscan-mac/macvol.hfs` | classic HFS volume carved from the tail of the ISO (offset 153,372,160), copy of the same installer for DE/ES/FR plus "Nikon Scan 4.0.2 Updater" |
-| Windows 4.0.3 installer | `~/AIWorkspace/gem-re/NikonScan403.iso` | ISO 9660 (Windows 4.0.3) + HFS (Mac 4.0.2) hybrid, 313 MB |
+| Windows 4.0.3 installer | `~/AIWorkspace/PROJECTS/Coolscan/gem-re/NikonScan403.iso` | ISO 9660 (Windows 4.0.3) + HFS (Mac 4.0.2) hybrid, 313 MB |
 | nkcolor ROC notes | `~/AIWorkspace/nikonscan-mac/` (deleted repo - see RESEARCH.md) | capture harness targeted a "combined ROC/GEM processor" region; its roc.py was an approximation, not verified |
 
 Note: the Windows installer's later volumes (data3..data9.cab) are
